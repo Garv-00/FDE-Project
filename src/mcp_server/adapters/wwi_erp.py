@@ -10,6 +10,11 @@ SELECT po.PurchaseOrderID, po.SupplierID, l.PurchaseOrderLineID, l.StockItemID, 
 FROM Purchasing.PurchaseOrders po JOIN Purchasing.PurchaseOrderLines l ON l.PurchaseOrderID = po.PurchaseOrderID
 WHERE po.PurchaseOrderID = %s ORDER BY l.PurchaseOrderLineID"""
 
+INVOICES_SQL = """
+SELECT SupplierInvoiceNumber, TransactionDate, PurchaseOrderID, TransactionAmount, OutstandingBalance
+FROM Purchasing.SupplierTransactions
+WHERE TransactionTypeID = 5 AND SupplierID = %s ORDER BY TransactionDate DESC"""
+
 
 class WwiErp:
     def __init__(self, settings: Settings):
@@ -28,3 +33,11 @@ class WwiErp:
             {"line_id": r["PurchaseOrderLineID"], "stock_item_id": r["StockItemID"], "description": r["Description"],
              "ordered_qty": r["OrderedOuters"], "received_qty": r["ReceivedOuters"], "unit_price": str(r["ExpectedUnitPricePerOuter"])}
             for r in rows]}
+
+    def supplier_invoices(self, erp_supplier_id: int) -> list[dict]:
+        with self.conn.cursor(as_dict=True) as cur:
+            cur.execute(INVOICES_SQL, (erp_supplier_id,))
+            rows = cur.fetchall()
+        return [{"invoice_number": r["SupplierInvoiceNumber"], "invoice_date": str(r["TransactionDate"]),
+                 "po_id": r["PurchaseOrderID"], "total": str(r["TransactionAmount"]),
+                 "outstanding": str(r["OutstandingBalance"])} for r in rows]

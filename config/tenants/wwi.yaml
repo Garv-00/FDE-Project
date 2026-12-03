@@ -1,0 +1,7 @@
+# One file per customer tenant. Adding a customer = a new file here + an ERP adapter (if a new ERP type).
+tenant_id: wwi
+name: Wide World Importers
+data_dir: wwi            # under Settings.data_root
+erp:
+  kind: wwi_mssql        # live, read-only SQL Server (falls back to `snapshot` with --erp snapshot)
+  snapshot: wwi_snapshot.json

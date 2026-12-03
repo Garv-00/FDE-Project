@@ -1,0 +1,6 @@
+tenant_id: nwt
+name: Northwind Traders
+data_dir: nwt
+erp:
+  kind: snapshot         # re-skinned copy of WWI purchase orders, read from a frozen file
+  snapshot: wwi_snapshot.json

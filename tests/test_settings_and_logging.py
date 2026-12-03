@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from logs import JsonFormatter
 from settings import Settings
 
-ENV = {"MSSQL_SA_PASSWORD": "sa-secret-1A!", "POSTGRES_PASSWORD": "pg-secret"}
+ENV = {"MSSQL_SA_PASSWORD": "sa-secret-1A!", "POSTGRES_PASSWORD": "pg-secret", "APP_DB_PASSWORD": "app-secret"}
 
 
 def test_settings_load_from_env(monkeypatch):

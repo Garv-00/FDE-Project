@@ -4,11 +4,16 @@ version = "0.1.0"
 description = "Invoice & Contract Assurance (Procure-to-Pay) with a custom MCP server. See docs/PLAN.md."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "mcp[cli]>=2.3.0",
+    "onnxruntime>=1.32.0",
     "pillow>=13.0.0",
+    "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.6",
     "pymssql>=2.4.6",
     "pypdfium2>=5.15.2",
+    "pyyaml>=6.0.4",
     "rapidfuzz>=3.14.6",
+    "rapidocr>=3.10.0",
     "reportlab>=5.1.2",
 ]
 

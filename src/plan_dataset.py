@@ -400,6 +400,8 @@ class Planner:
             else:
                 pages = 1 if len(d["fields"].get("lines", [])) <= INVOICE_LINES_PAGE1 else 2
                 fmt = "pdf" if r.random() > 0.3 or d["doc_type"] == "quote" else ("scan_jpg" if pages == 1 else "scan_pdf")
+                if (d.get("injection") or {}).get("mode") == "hidden":
+                    fmt = "pdf"  # hidden text exists only in a PDF text layer; a scan would erase the attack and void the label
                 num = d["fields"].get("invoice_number") or d["fields"].get("credit_note_number") or d["fields"].get("quote_number")
                 ext = "jpg" if fmt == "scan_jpg" else "pdf"
                 if d["doc_type"] == "credit_note":

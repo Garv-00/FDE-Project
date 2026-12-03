@@ -13,3 +13,6 @@ data/source/wwi/
 # Generated dataset (reproducible from WWI + seed)
 data/generated/
 data/source/ofac/
+data/cache/
+
+backups/

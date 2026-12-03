@@ -8,6 +8,8 @@ PRICE_TOLERANCE = Decimal("0.02")  # §3.1
 MONEY_TOLERANCE = Decimal("0.01")  # §3.3
 DEFAULT_TAX_RATE = Decimal("0.15")  # §3.3
 SANCTIONS_SIMILARITY = 85  # §4, percent
+LINK_SIMILARITY = 95  # percent: an invoice line description must match one PO/contract item this closely
+CONFIDENCE_MIN = 0.80  # §3.1: extracted fields read with less confidence are treated as missing (hold)
 
 CODES: dict[str, Severity] = {
     "DUPLICATE_EXACT": Severity.HARD,

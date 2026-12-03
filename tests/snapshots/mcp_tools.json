@@ -1,0 +1,364 @@
+{
+ "assurance_evaluate_invoice": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "invoice_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Invoice Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "title": "assurance_evaluate_invoiceArguments",
+   "type": "object"
+  }
+ },
+ "contract_get_terms": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "supplier_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Supplier Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "supplier_id"
+   ],
+   "title": "contract_get_termsArguments",
+   "type": "object"
+  }
+ },
+ "contract_search_clauses": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "k": {
+     "default": 5,
+     "maximum": 10,
+     "minimum": 1,
+     "title": "K",
+     "type": "integer"
+    },
+    "query": {
+     "maxLength": 200,
+     "minLength": 2,
+     "title": "Query",
+     "type": "string"
+    },
+    "supplier_id": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Supplier Id"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "contract_search_clausesArguments",
+   "type": "object"
+  }
+ },
+ "erp_get_purchase_order": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "po_number": {
+     "minimum": 1,
+     "title": "Po Number",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "po_number"
+   ],
+   "title": "erp_get_purchase_orderArguments",
+   "type": "object"
+  }
+ },
+ "erp_supplier_history": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "months": {
+     "anyOf": [
+      {
+       "maximum": 24,
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Months"
+    },
+    "supplier_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Supplier Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "supplier_id"
+   ],
+   "title": "erp_supplier_historyArguments",
+   "type": "object"
+  }
+ },
+ "intake_classify_document": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "document_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Document Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document_id"
+   ],
+   "title": "intake_classify_documentArguments",
+   "type": "object"
+  }
+ },
+ "intake_detect_duplicate": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "document_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Document Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document_id"
+   ],
+   "title": "intake_detect_duplicateArguments",
+   "type": "object"
+  }
+ },
+ "intake_list_new": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "limit": {
+     "default": 20,
+     "maximum": 100,
+     "minimum": 1,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "minimum": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Since"
+    }
+   },
+   "title": "intake_list_newArguments",
+   "type": "object"
+  }
+ },
+ "invoice_extract_fields": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "document_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Document Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document_id"
+   ],
+   "title": "invoice_extract_fieldsArguments",
+   "type": "object"
+  }
+ },
+ "invoice_get": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "invoice_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Invoice Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "title": "invoice_getArguments",
+   "type": "object"
+  }
+ },
+ "vendor_get_profile": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "supplier_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Supplier Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "supplier_id"
+   ],
+   "title": "vendor_get_profileArguments",
+   "type": "object"
+  }
+ },
+ "vendor_screen_sanctions": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "name": {
+     "maxLength": 200,
+     "minLength": 2,
+     "title": "Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "title": "vendor_screen_sanctionsArguments",
+   "type": "object"
+  }
+ }
+}

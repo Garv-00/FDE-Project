@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     postgres_user: str = "assurance"
     postgres_password: SecretStr
 
+    app_db_password: SecretStr  # least-privilege role the MCP server uses (RLS applies to it)
+
+    # Data locations.
+    data_root: str = "data/generated"
+    sdn_path: str = "data/source/ofac/sdn.csv"
+    tenants_dir: str = "config/tenants"
+
     # Simulated AP mailbox.
     mailpit_smtp_port: int = 1025
 
@@ -28,3 +35,8 @@ class Settings(BaseSettings):
     def postgres_dsn(self) -> str:
         pw = self.postgres_password.get_secret_value()
         return f"postgresql://{self.postgres_user}:{pw}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+
+    @property
+    def app_dsn(self) -> str:
+        pw = self.app_db_password.get_secret_value()
+        return f"postgresql://assurance_app:{pw}@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"

@@ -11,8 +11,8 @@ from typing import Protocol
 
 from rapidfuzz import fuzz, process
 
-from core.models import Assessment, Invoice
-from core.policy import DEFAULT_TAX_RATE, MONEY_TOLERANCE, PRICE_TOLERANCE, SANCTIONS_SIMILARITY, decide, finding
+from core.models import Assessment, Invoice, Line
+from core.policy import DEFAULT_TAX_RATE, LINK_SIMILARITY, MONEY_TOLERANCE, PRICE_TOLERANCE, SANCTIONS_SIMILARITY, decide, finding
 
 CENT = Decimal("0.01")
 REQUIRED = ("supplier_name", "invoice_number", "invoice_date", "total", "net", "tax")
@@ -52,6 +52,12 @@ class Screener:
             return "SANCTIONS_HIT", n
         best = process.extractOne(n, self.names, scorer=fuzz.ratio, score_cutoff=SANCTIONS_SIMILARITY)
         return ("SANCTIONS_POSSIBLE", best[0]) if best else (None, None)
+
+    def matches(self, name: str, limit: int = 3) -> list[tuple[str, float]]:
+        """Top candidates at or above the policy threshold, best first (for the reviewer, not the decision)."""
+        n = norm_name(name)
+        found = process.extract(n, self.names, scorer=fuzz.ratio, score_cutoff=SANCTIONS_SIMILARITY, limit=limit)
+        return [(m, round(s, 1)) for m, s, _ in found]
 
 
 class Facts(Protocol):
@@ -159,8 +165,12 @@ def _contract_checks(r: _Run, vendor: dict, c: dict):
         r.add("NO_PO", f"PO {inv.po_ref} not found for this supplier.", policy="§5.1")
         po = None
     received = {l["line_id"]: l["received_qty"] for l in po["lines"]} if po else {}
-    over_price, over_qty = [], []
+    over_price, over_qty, unlinked = [], [], []
     for line in inv.lines:
+        line = _link(line, po, c)
+        if c.get("monthly_fee") is None and line.stock_item_id is None:
+            unlinked.append(line.description)
+            continue
         if c.get("monthly_fee") is not None:
             limit, page = Decimal(c["monthly_fee"]), 5
         else:
@@ -177,3 +187,22 @@ def _contract_checks(r: _Run, vendor: dict, c: dict):
               contract_id=cid, clause="Appendix A", page=over_price[0]["page"], lines=over_price)
     if over_qty:
         r.add("QTY_OVER_RECEIVED", f"{len(over_qty)} line(s) invoice more than was received.", po_id=inv.po_ref, lines=over_qty)
+    if unlinked:  # cannot price-check a line we cannot identify (fail closed)
+        r.add("MISSING_DATA", f"{len(unlinked)} line(s) match no PO line or contract item. Held for review.",
+              fields=["lines"], lines=unlinked)
+
+
+def _link(line: Line, po: dict | None, c: dict) -> Line:
+    """Invoices print descriptions, not ERP ids: find the PO line, else the contract price-list item, by description.
+    Exact match after normalising; otherwise one unambiguous near match (OCR spacing/punctuation slips)."""
+    if line.stock_item_id is not None:
+        return line
+    cands = [(norm_name(l["description"]), l["stock_item_id"], l["line_id"]) for l in (po or {}).get("lines", [])
+             if l.get("description")]
+    cands += [(norm_name(p["description"]), int(k), None) for k, p in c["prices"].items() if p.get("description")]
+    key = norm_name(line.description)
+    hits = [x for x in cands if x[0] == key] or [x for x in cands if fuzz.ratio(key, x[0]) >= LINK_SIMILARITY]
+    if len(sids := {sid for _, sid, _ in hits}) != 1:
+        return line
+    lids = {lid for _, _, lid in hits if lid is not None}
+    return line.model_copy(update={"stock_item_id": sids.pop(), "po_line_id": lids.pop() if len(lids) == 1 else line.po_line_id})
