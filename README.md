@@ -27,7 +27,7 @@ docker compose run --rm init python -m load_reference token wwi alice agent     
 TOKEN=...   # the printed value
 curl -s 127.0.0.1:8000/health
 curl -s -H "Authorization: Bearer $TOKEN" -F file=@some-invoice.pdf 127.0.0.1:8000/v1/documents
-curl -s -H "Authorization: Bearer $TOKEN" "127.0.0.1:8000/v1/search?q=late+payment+interest"
+curl -s -H "Authorization: Bearer $TOKEN" "127.0.0.1:8000/v1/search?q=termination+notice&k=3"
 curl -s -H "Authorization: Bearer $TOKEN" 127.0.0.1:8000/v1/invoices/<document_id>/evaluation
 ```
 

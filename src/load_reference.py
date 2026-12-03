@@ -24,7 +24,7 @@ from reference.sanctions import load_sdn_entities
 from services.runtime import tenant_configs
 from settings import Settings
 
-SCHEMA = Path(__file__).resolve().parents[1] / "scripts" / "app_schema.sql"
+SCHEMA = Path("scripts/app_schema.sql")  # relative to the project root, like every other path in Settings
 ROLE_SCOPES = {"agent": ["read", "write"], "analyst": ["read", "write"],
                "approver": ["read", "write", "decide"], "auditor": ["read", "audit"]}
 
