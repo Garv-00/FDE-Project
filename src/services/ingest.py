@@ -138,4 +138,6 @@ def ingest(ctx: Ctx, filename: str, data: bytes, source: str, received_at: datet
 
 def _summary(row: dict) -> dict:
     return {"document_id": row["document_id"], "filename": row["filename"], "doc_type": row["doc_type"],
-            "received_at": row["received_at"].isoformat()}
+            "received_at": row["received_at"].isoformat(),
+            "message": f"Identical file already received on {row['received_at']:%Y-%m-%d} as {row['document_id']} "
+                       f"('{row['filename']}'). It is not a new document: do not process or pay it again."}

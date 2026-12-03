@@ -1,5 +1,10 @@
 """Regression gate against the PDF-only baseline recorded before the refactor (2026-12-03, test split):
-native PDFs 115/115 correct (accuracy 1.0), 0 unsafe approvals. Scans (then JPEG, now image-only PDFs) were 50/50.
+native PDFs 115/115 and CSV 4/4 correct (those 4 are PDFs now: 119/119), 0 unsafe approvals. Scans (then JPEG,
+now image-only PDFs) were 50/50.
+
+A byte-identical resend never becomes a second invoice: ingestion dedupes by sha256 per tenant and answers
+`already_ingested` (tested in test_ingest). Such a resend is therefore scored by that intake outcome, blocked,
+which equals reject, and the label must agree.
 
 Runs on the dev database after `load_samples` (all samples ingested through the real pipeline). The labels in
 data/eval are read here, by the test, and matched to documents by file hash: the product never reads them.
@@ -12,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-BASELINE = {"pdf": (115, 1.0)}           # format -> (invoices, accuracy) on the test split
+BASELINE = {"pdf": (119, 1.0)}           # 115 PDF + 4 formerly-CSV invoices (now rendered as PDF), all correct before
 SCAN_MIN_ACCURACY = 0.95                # scans: misreads may cost a false hold, never an unsafe payment
 TRUTH = Path("data/eval/ground_truth.jsonl")
 
@@ -30,19 +35,28 @@ def results():
     s = Settings()
     truth = [json.loads(line) for line in TRUTH.open()]
     test = [d for d in truth if d["doc_type"] == "invoice" and d["split"] == "test"]
+    ids = {d["doc_id"]: "doc-" + hashlib.sha256(Path("data/generated", d["file"]).read_bytes()).hexdigest()[:16] for d in test}
     try:
         with psycopg.connect(s.postgres_dsn, connect_timeout=3) as c:
-            loaded = c.execute("select count(*) from document").fetchone()[0]
+            present = {r[0] for r in c.execute("select document_id from document where document_id = any(%s)", (list(ids.values()),))}
     except psycopg.OperationalError:
         pytest.skip("Postgres not available")
-    if loaded < len(truth):
-        pytest.skip(f"dev database has {loaded} documents; run load_samples first")
+    if missing := set(ids.values()) - present:
+        pytest.skip(f"{len(missing)} test-split invoices not in the dev database; run load_samples first")
+    first_seen = {}  # (tenant, document) -> first labelled arrival with those bytes, in arrival order
+    for d in sorted(truth, key=lambda d: d["received_at"]):
+        if d.get("file"):
+            key = (d["tenant_id"], "doc-" + hashlib.sha256(Path("data/generated", d["file"]).read_bytes()).hexdigest()[:16])
+            first_seen.setdefault(key, d["doc_id"])
     rt = Runtime(Services.from_settings(s, limiter=RateLimiter(10**9)))
     rec = {"approve": "ready_to_pay", "hold": "hold", "reject": "reject"}
     out = defaultdict(list)
     for d in test:
-        doc = "doc-" + hashlib.sha256(Path("data/generated", d["file"]).read_bytes()).hexdigest()[:16]
+        doc = ids[d["doc_id"]]
         p = Principal(d["tenant_id"], "baseline-gate", "agent", frozenset({"read"}))
+        if first_seen[(d["tenant_id"], doc)] != d["doc_id"]:  # identical bytes arrived earlier: blocked at intake
+            out[d["source"]["format"]].append((d["doc_id"], rec[d["expected"]["decision"]], "reject"))
+            continue
         try:
             got = rt.call(p, "read", "assurance_evaluate_invoice", q.evaluate_invoice, {"invoice_id": doc})["recommendation"]
         except AppError as e:

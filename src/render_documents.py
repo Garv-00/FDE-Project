@@ -5,6 +5,7 @@ Byte-for-byte reproducible: reportlab invariant mode, seeded noise.
 
 import io
 import random
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -224,7 +225,8 @@ def scan(pdf_bytes: bytes, seed: str, as_pdf: bool) -> bytes:
         pages.append(img)
     out = io.BytesIO()
     if as_pdf:
-        pages[0].save(out, "PDF", save_all=True, append_images=pages[1:], resolution=150)
+        fixed = time.gmtime(1767225600)  # 2026-01-01; Pillow stamps "now" by default, which breaks same-seed byte identity
+        pages[0].save(out, "PDF", save_all=True, append_images=pages[1:], resolution=150, creationDate=fixed, modDate=fixed)
     else:
         assert len(pages) == 1, "multi-page scans must be scan_pdf"
         pages[0].save(out, "JPEG", quality=rng.randint(45, 70))
