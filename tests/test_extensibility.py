@@ -60,6 +60,11 @@ def test_new_format_runs_through_the_unchanged_pipeline(dummy_svc, seeded):
 
 
 def test_pdf_still_works_and_unknown_formats_still_refused(dummy_svc):
-    from ingest.registry import parsers
+    from ingest.errors import IngestError
+    from ingest.registry import parser_for, parsers
 
     assert {p.name for p in parsers()} >= {"pdf", "dummy-ledger"}
+    assert parser_for(b"%PDF-1.7\n...").name == "pdf"
+    with pytest.raises(IngestError) as e:
+        parser_for(b"PK\x03\x04 a zip archive")
+    assert e.value.code == "UNSUPPORTED_FORMAT" and "text/x-dummy-ledger" in str(e.value)  # message lists the new format
