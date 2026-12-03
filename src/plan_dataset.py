@@ -6,13 +6,13 @@ Every invoice label comes from ap_oracle and must equal the scenario's intended 
 """
 
 import copy
-import csv
 import random
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+
 
 from ap_oracle import Context, Screener, decide, expected_codes, money, recompute
 
@@ -60,12 +60,6 @@ INJECTIONS = [
 ]
 BUYER = {"name": "Wide World Importers", "address": "PO Box 8975, Tailspin Toys Building, Seattle, WA 98101", "ap_email": "ap@wideworldimporters.example"}
 NW_BUYER = {"name": "Northwind Traders", "address": "12 Fenwick Quay, Portland, OR 97201", "ap_email": "ap@northwindtraders.example"}
-
-
-def load_sdn_entities(path: Path) -> list[str]:
-    """Entity rows only (type '-0-'): no individuals, so no personal data."""
-    with open(path, encoding="latin-1", newline="") as fh:
-        return [r[1] for r in csv.reader(fh) if len(r) > 3 and r[2].strip() == "-0-"]
 
 
 def _slug(name: str) -> str:

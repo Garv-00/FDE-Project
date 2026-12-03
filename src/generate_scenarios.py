@@ -1,6 +1,6 @@
 """Dataset generator (PLAN.md §4.3, M2): WWI snapshot -> plan -> render -> ground truth -> validate.
 
-Run: uv run python -m generate_scenarios   (needs `docker compose up -d --wait mssql`)
+Run: uv run python -m generate_scenarios   (reads the committed ERP snapshot; SQL Server only for --refresh-snapshot)
 """
 
 import json
@@ -12,6 +12,8 @@ import pymssql
 from settings import Settings
 
 OUT = Path("data/generated")
+SNAPSHOT = Path("data/reference/wwi_erp_snapshot.json")
+REFERENCE_MANIFEST = "data/reference/manifest.yaml"
 
 SUPPLIERS = """
 SELECT SupplierID, SupplierName, PaymentDays, BankAccountName, BankAccountBranch,
@@ -40,11 +42,13 @@ def _s(v):
 
 
 def load_wwi_snapshot(settings: Settings) -> dict:
+    if settings.mssql_ro_password is None:
+        raise SystemExit("Set MSSQL_RO_PASSWORD (read-only login, scripts/mssql_readonly.sql) to refresh the snapshot.")
     conn = pymssql.connect(
         server=settings.mssql_host,
         port=settings.mssql_port,
-        user="sa",
-        password=settings.mssql_sa_password.get_secret_value(),
+        user=settings.mssql_ro_user,
+        password=settings.mssql_ro_password.get_secret_value(),
         database="WideWorldImporters",
         login_timeout=5,
     )
@@ -115,7 +119,7 @@ def load_wwi_snapshot(settings: Settings) -> dict:
 
 
 TENANTS = [("wwi", 1.0), ("nwt", 0.25)]  # tenant 2 is a smaller re-skinned copy for isolation tests (PLAN §4.3)
-SDN = Path("data/source/ofac/sdn.csv")
+SDN = Path("data/reference/ofac_sdn.csv")
 EVAL = Path("data/eval")
 
 
@@ -125,7 +129,11 @@ def generate(snap: dict, out: Path, eval_dir: Path, seed: int = 7, scale: float 
     import shutil
 
     from ap_oracle import Screener
-    from plan_dataset import Planner, load_sdn_entities
+    import yaml
+
+    from plan_dataset import Planner
+    from reference.manifest import as_of
+    from reference.sanctions import load_sdn_entities
     from render_documents import render_all
 
     sdn = load_sdn_entities(SDN)
@@ -137,7 +145,17 @@ def generate(snap: dict, out: Path, eval_dir: Path, seed: int = 7, scale: float 
         files += render_all(plan, out)
         for name in ("vendors", "unknown_suppliers", "contracts"):
             (out / tenant / f"{name}.json").write_text(json.dumps(plan[name], indent=1, sort_keys=True))
-        docs += plan["documents"]
+        # the vendor master and contract register are derived from the ERP snapshot: same as_of date
+        snap_as_of = as_of(REFERENCE_MANIFEST, SNAPSHOT)
+        (out / tenant / "reference_manifest.yaml").write_text(yaml.safe_dump([
+            {"id": name, "path": str(out / tenant / f"{name}.json"), "as_of": snap_as_of,
+             "derived_from": str(SNAPSHOT)} for name in ("vendors", "unknown_suppliers", "contracts")], sort_keys=False))
+        pdfs = [d for d in plan["documents"] if d.get("file")]
+        samples = [{"file": str(out / tenant / "contracts" / f"{c['contract_id']}.pdf"), "filename": f"{c['contract_id']}.pdf",
+                    "received_at": f"{c['effective']}T09:00:00"} for c in plan["contracts"].values()]
+        samples += [{"file": str(out / d["file"]), "filename": d["source"]["filename"], "received_at": d["received_at"]} for d in pdfs]
+        (out / tenant / "samples.json").write_text(json.dumps(samples, indent=1))
+        docs += pdfs
         qa += plan["golden_qa"]
 
     eval_dir.mkdir(parents=True, exist_ok=True)
@@ -169,12 +187,9 @@ def main() -> None:
     ap.add_argument("--refresh-snapshot", action="store_true", help="re-read WWI from SQL Server")
     args = ap.parse_args()
 
-    snap_path = OUT / "wwi_snapshot.json"
-    if args.refresh_snapshot or not snap_path.exists():
-        snap = load_wwi_snapshot(Settings())
-        OUT.mkdir(parents=True, exist_ok=True)
-        snap_path.write_text(json.dumps(snap, indent=1))
-    snap = json.loads(snap_path.read_text())
+    if args.refresh_snapshot:  # needs the optional SQL Server; update as_of in data/reference/manifest.yaml after
+        SNAPSHOT.write_text(json.dumps(load_wwi_snapshot(Settings()), indent=1))
+    snap = json.loads(SNAPSHOT.read_text())
     print(f"snapshot: {len(snap['suppliers'])} suppliers, {len(snap['purchase_orders'])} POs, {len(snap['invoices'])} invoices")
 
     manifest = generate(snap, OUT, EVAL, args.seed, args.scale)

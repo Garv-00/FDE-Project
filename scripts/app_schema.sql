@@ -1,8 +1,28 @@
--- App database schema (PLAN.md §4.2, §5.5). Idempotent: safe to re-run.
--- Owner = the compose admin user. The MCP server connects as assurance_app, which is not the owner,
+-- App database schema. Idempotent: safe to re-run.
+-- Owner = the compose admin user. The API and MCP server connect as assurance_app, which is not the owner,
 -- has no BYPASSRLS, and therefore only ever sees rows of the tenant set by `SET LOCAL app.tenant`.
 
 create extension if not exists vector;
+
+-- Earlier (M3/M4) document tables had a mailbox shape. Keep their rows, renamed, instead of dropping them.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_name = 'document' and column_name = 'channel') then
+    alter table invoice rename to legacy_m4_invoice;
+    alter table document rename to legacy_m4_document;
+    alter table contract_page rename to legacy_m4_contract_page;
+    alter index if exists document_pkey rename to legacy_m4_document_pkey;
+    alter index if exists document_received_idx rename to legacy_m4_document_received_idx;
+    alter index if exists invoice_pkey rename to legacy_m4_invoice_pkey;
+    alter index if exists invoice_supplier_idx rename to legacy_m4_invoice_supplier_idx;
+    alter index if exists contract_page_pkey rename to legacy_m4_contract_page_pkey;
+    alter index if exists contract_page_tsv_idx rename to legacy_m4_contract_page_tsv_idx;
+  end if;
+  -- legacy rows are kept as they were, but must not pin current reference data
+  if to_regclass('legacy_m4_contract_page') is not null then
+    alter table legacy_m4_contract_page drop constraint if exists contract_page_tenant_id_contract_id_fkey;
+  end if;
+end $$;
 
 create table if not exists tenant (
   tenant_id   text primary key,
@@ -20,6 +40,7 @@ create table if not exists api_token (
   revoked     boolean not null default false
 );
 
+-- Reference data (vendor master, contract register): loaded per tenant from files, replaced on reload.
 create table if not exists supplier (
   tenant_id       text not null references tenant,
   supplier_id     text not null,
@@ -40,52 +61,71 @@ create table if not exists contract (
 );
 create index if not exists contract_supplier_idx on contract (tenant_id, supplier_id);
 
--- One row per PDF page: citations are (contract_id, page). Full-text search now; embeddings column for later.
-create table if not exists contract_page (
-  tenant_id    text not null,
-  contract_id  text not null,
-  page         int not null,
-  text         text not null,
-  tsv          tsvector generated always as (to_tsvector('english', text)) stored,
-  embedding    vector(384),
-  primary key (tenant_id, contract_id, page),
-  foreign key (tenant_id, contract_id) references contract
+-- Which reference sources a tenant has, from which file and as of when (shown with every check that uses them).
+create table if not exists reference_load (
+  tenant_id   text not null references tenant,
+  source      text not null,
+  path        text not null,
+  sha256      text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  entries     int not null,
+  as_of       text,
+  loaded_at   timestamptz not null default now(),
+  primary key (tenant_id, source)
 );
-create index if not exists contract_page_tsv_idx on contract_page using gin (tsv);
 
+-- Ingested documents. One row per distinct file per tenant (dedupe by content hash); never deleted by ingestion.
 create table if not exists document (
-  tenant_id     text not null references tenant,
-  document_id   text not null,
-  sha256        text,
-  path          text,                        -- relative to the generated-data root; null for email-body documents
-  mime          text,
-  channel       text not null check (channel in ('email', 'folder')),
-  received_at   timestamptz not null,
-  sender        text,
-  subject       text,
-  filename      text,
-  body          text,                        -- email body text, for documents that are only an email
-  doc_type      text,
-  doc_type_source text,
-  primary key (tenant_id, document_id)
+  tenant_id       text not null references tenant,
+  document_id     text not null check (document_id ~ '^[A-Za-z0-9_.:-]{1,64}$'),
+  sha256          text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  filename        text not null,
+  mime            text not null,
+  size_bytes      int not null,
+  stored_path     text not null,               -- relative to Settings.store_root
+  source          text not null check (source in ('api', 'mcp', 'sample')),
+  ingested_by     text not null,
+  received_at     timestamptz not null,
+  ingested_at     timestamptz not null default now(),
+  pipeline        text not null,               -- parser + classifier + extractor versions
+  schema_version  text not null,
+  page_count      int not null,
+  ocr_pages       int[] not null,
+  doc_type        text not null,
+  doc_type_confidence real not null,
+  doc_type_signals text[] not null,
+  supplier_id     text,                        -- invoices: from the extracted supplier name; contracts: from the register
+  contract_id     text,
+  parsed          jsonb not null,              -- the normalised document (ingest/schema.py, document/v1)
+  primary key (tenant_id, document_id),
+  unique (tenant_id, sha256)
 );
 create index if not exists document_received_idx on document (tenant_id, received_at);
 
+-- Retrieval passages: one page each at most, so every hit cites file + page.
+create table if not exists chunk (
+  tenant_id    text not null,
+  document_id  text not null,
+  chunk_no     int not null,
+  page         int not null,
+  text         text not null,
+  tsv          tsvector generated always as (to_tsvector('english', text)) stored,
+  primary key (tenant_id, document_id, chunk_no),
+  foreign key (tenant_id, document_id) references document
+);
+create index if not exists chunk_tsv_idx on chunk using gin (tsv);
+
 create table if not exists invoice (
-  tenant_id     text not null,
-  invoice_id    text not null,               -- = document_id
-  supplier_id   text,
-  fields        jsonb not null,              -- canonical Invoice (core/models.py)
-  extractor     text not null,               -- which extractor produced `fields`
+  tenant_id       text not null,
+  invoice_id      text not null,               -- = document_id
+  supplier_id     text,
+  fields          jsonb not null,              -- canonical Invoice (core/models.py), confident fields only
+  extractor       text not null,
+  extraction      jsonb not null,              -- every field with value, page, bbox, confidence
+  missing_fields  text[] not null,             -- required fields the checks could not use (held as MISSING_DATA)
   primary key (tenant_id, invoice_id),
   foreign key (tenant_id, invoice_id) references document
 );
 create index if not exists invoice_supplier_idx on invoice (tenant_id, supplier_id);
-
--- M4: classifier confidence + signals, and per-field extraction provenance (value, page, bbox, confidence).
-alter table document add column if not exists doc_type_confidence real;
-alter table document add column if not exists doc_type_signals text[];
-alter table invoice add column if not exists extraction jsonb;
 
 -- Sanctions reference data: public lists shared by all tenants (no RLS), reloaded when the source file's hash changes.
 create table if not exists sanctions_list (
@@ -94,6 +134,7 @@ create table if not exists sanctions_list (
   entries    int not null,
   loaded_at  timestamptz not null default now()
 );
+alter table sanctions_list add column if not exists as_of text;
 create table if not exists sanctions_entity (
   list  text not null references sanctions_list on delete cascade,
   name  text not null,
@@ -136,7 +177,7 @@ create trigger audit_immutable before update or delete on audit_event for each r
 do $$
 declare t text;
 begin
-  foreach t in array array['tenant','supplier','contract','contract_page','document','invoice','audit_event'] loop
+  foreach t in array array['tenant','supplier','contract','reference_load','document','chunk','invoice','audit_event'] loop
     execute format('alter table %I enable row level security', t);
     execute format('alter table %I force row level security', t);
     execute format('drop policy if exists tenant_isolation on %I', t);
@@ -162,7 +203,8 @@ end $$;
 revoke all on all tables in schema public from assurance_app;
 grant usage on schema public to assurance_app;
 grant select on sanctions_list, sanctions_entity to assurance_app;
-grant select on tenant, supplier, contract, contract_page, document, invoice, audit_event to assurance_app;
-grant insert on audit_event to assurance_app;                       -- no update/delete anywhere
+grant select on tenant, supplier, contract, reference_load, document, chunk, invoice, audit_event to assurance_app;
+grant insert on document, chunk, invoice to assurance_app;   -- ingestion: insert only, never update or delete
+grant insert on audit_event to assurance_app;
 revoke all on function resolve_token(text) from public;
 grant execute on function resolve_token(text) to assurance_app;

@@ -1,41 +1,21 @@
-# Local stack for Invoice & Contract Assurance (docs/PLAN.md §3, M0).
-# Secrets come from .env (git-ignored; copy .env.example). Ports bind to localhost only.
+# Local stack: `docker compose up --build` starts everything on localhost (README.md).
+# Secrets come from .env (git-ignored; copy .env.example). Ports bind to 127.0.0.1 only.
+x-app: &app
+  build: .
+  image: invoice-assurance:local
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"       # writes data/ (store, cache, samples) as your user
+  volumes:
+    - ./data:/app/data
+    - ./config:/app/config:ro
+  environment:
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
 services:
-  # Customer ERP (Wide World Importers), treated as read-only by the app.
-  mssql:
-    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_PID: Developer
-      MSSQL_MEMORY_LIMIT_MB: "2048"
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
-    ports:
-      - "127.0.0.1:${MSSQL_PORT:-1433}:1433"
-    volumes:
-      - mssql-data:/var/opt/mssql
-      - ./data/source/wwi:/var/opt/mssql/backup:ro
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-    restart: unless-stopped
-
-  # One-shot: restores WWI from data/source/wwi (run scripts/setup_wwi.sh first). Idempotent.
-  wwi-restore:
-    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
-    depends_on:
-      mssql:
-        condition: service_healthy
-    environment:
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
-    volumes:
-      - ./scripts/restore_wwi.sql:/restore_wwi.sql:ro
-    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -C -S mssql -U sa -P \"$$MSSQL_SA_PASSWORD\" -b -i /restore_wwi.sql"]
-    restart: "no"
-
-  # App database: cases, extractions, contracts, audit (+ pgvector).
+  # App database: documents, chunks, invoices, reference data, audit (+ pgvector for later semantic search).
   postgres:
     image: pgvector/pgvector:0.8.1-pg16
     environment:
@@ -51,23 +31,79 @@ services:
       test: ["CMD-SHELL", "pg_isready -U assurance -d assurance"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
       start_period: 10s
     restart: unless-stopped
 
-  # Simulated AP mailbox: SMTP in on 1025, web UI on 8025.
-  mailpit:
-    image: axllent/mailpit:v1.28
+  # One-shot, idempotent: schema + reference data, sample PDFs generated if missing, then ingested (dedupe by hash).
+  init:
+    <<: *app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "[ -f data/generated/wwi/samples.json ] || python -m generate_scenarios; python -m load_reference && python -m load_samples"]
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["python", "-m", "api.app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
+
+  mcp:
+    <<: *app
+    command: ["python", "-m", "mcp_server.server", "--http", "--host", "0.0.0.0", "--port", "8765",
+              "--public-url", "http://127.0.0.1:${MCP_PORT:-8765}"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8765}:8765"
+    restart: unless-stopped
+
+  # Optional live ERP (not needed to run): docker compose --profile erp up -d mssql && docker compose run --rm wwi-restore
+  mssql:
+    profiles: ["erp"]
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}   # only for the optional erp profile
+    ports:
+      - "127.0.0.1:${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+      - ./data/source/wwi:/var/opt/mssql/backup:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  wwi-restore:
+    profiles: ["erp"]
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
+    depends_on:
+      mssql:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}   # only for the optional erp profile
+    volumes:
+      - ./scripts/restore_wwi.sql:/restore_wwi.sql:ro
+    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -C -S mssql -U sa -P \"$$MSSQL_SA_PASSWORD\" -b -i /restore_wwi.sql"]
+    restart: "no"
 
 volumes:
   mssql-data:

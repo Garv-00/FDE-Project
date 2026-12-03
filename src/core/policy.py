@@ -26,6 +26,7 @@ CODES: dict[str, Severity] = {
     "BANK_DETAILS_CHANGED": Severity.SOFT,
     "SUSPICIOUS_CONTENT": Severity.SOFT,
     "MISSING_DATA": Severity.SOFT,  # §1.1 fail closed
+    "REFERENCE_UNAVAILABLE": Severity.SOFT,  # §1.1: a check that could not run is reported as not performed, never passed
 }
 
 

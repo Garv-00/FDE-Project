@@ -1,4 +1,4 @@
-"""Who is calling (PLAN.md §5.5). The tenant always comes from here, never from tool arguments.
+"""Who is calling. The tenant always comes from here, never from tool or API arguments.
 
 HTTP: the SDK's bearer middleware calls DbTokenVerifier; tools read the result with get_access_token().
 stdio / in-process: the server is started with one fixed principal (resolved from a token at startup).
@@ -24,8 +24,10 @@ class Principal:
 
 
 def resolve(dsn: str, token: str) -> Principal | None:
+    if not token or len(token) > 200:
+        return None
     digest = hashlib.sha256(token.encode()).hexdigest()
-    with psycopg.connect(dsn) as conn:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
         row = conn.execute("select tenant_id, principal, role, scopes from resolve_token(%s)", (digest,)).fetchone()
     return Principal(row[0], row[1], row[2], frozenset(row[3])) if row else None
 
@@ -70,4 +72,6 @@ class RateLimiter:
 
 
 def args_hash(args: dict) -> str:
-    return hashlib.sha256(json.dumps(args, sort_keys=True, default=str).encode()).hexdigest()
+    def enc(v):  # file contents are hashed, not embedded
+        return hashlib.sha256(v).hexdigest() if isinstance(v, bytes) else str(v)
+    return hashlib.sha256(json.dumps(args, sort_keys=True, default=enc).encode()).hexdigest()

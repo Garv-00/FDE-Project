@@ -16,3 +16,6 @@ data/source/ofac/
 data/cache/
 
 backups/
+# Ingested files (by tenant + sha256) and the MCP ingest folder
+data/store/
+data/inbox/

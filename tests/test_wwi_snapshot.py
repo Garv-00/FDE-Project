@@ -1,4 +1,4 @@
-"""Integration test: needs the mssql service (`docker compose up -d --wait mssql`); skipped otherwise."""
+"""Optional live ERP: needs `docker compose --profile erp up -d --wait mssql` and the read-only login; skipped otherwise."""
 
 from decimal import Decimal
 
@@ -15,7 +15,7 @@ from settings import Settings  # noqa: E402
 def snap():
     try:
         return load_wwi_snapshot(Settings())
-    except (pymssql.OperationalError, ValidationError) as e:  # DB down or no .env → skip; SQL bugs still fail
+    except (pymssql.OperationalError, ValidationError, SystemExit) as e:  # DB down, no .env or no read-only login → skip
         pytest.skip(f"WWI database not available: {e}")
 
 

@@ -1,17 +1,11 @@
-"""Render a planned dataset to files (PLAN.md §4.3, M2 sections 3-5).
-
-contracts/*.pdf (fixed page layout so citations are exact), documents/<doc_id>.* (invoice and credit-note
-PDFs, degraded scans, quotes, CSVs), inbox/*.eml (the AP mailbox) and inbox_folder/*.csv (EDI drop folder).
-Byte-for-byte reproducible: reportlab invariant mode, seeded noise, fixed MIME boundaries.
+"""Render a planned dataset to sample PDFs: contracts/*.pdf (fixed page layout so citations are exact) and
+documents/<doc_id>.pdf (invoices, credit notes and quotes; some as degraded image-only scans).
+Byte-for-byte reproducible: reportlab invariant mode, seeded noise.
 """
 
-import csv
 import io
 import random
-from datetime import date, datetime, timedelta
-from email.message import EmailMessage
-from email.policy import SMTP
-from email.utils import format_datetime
+from datetime import date, timedelta
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -237,87 +231,13 @@ def scan(pdf_bytes: bytes, seed: str, as_pdf: bool) -> bytes:
     return out.getvalue()
 
 
-def invoice_csv(doc: dict) -> bytes:
-    f, out = doc["fields"], io.StringIO()
-    w = csv.writer(out, lineterminator="\n")
-    w.writerow(["invoice_number", "invoice_date", "supplier", "po_ref", "terms_days", "line_no", "stock_item_id",
-                "description", "qty", "unit_price", "amount", "net", "tax_rate", "tax", "total", "currency", "bank_account"])
-    for k, l in enumerate(f["lines"], 1):
-        w.writerow([f["invoice_number"], f["invoice_date"], f["supplier_name"], f["po_ref"] or "", f["payment_terms_days"], k,
-                    l["stock_item_id"], l["description"], l["qty"], l["unit_price"], l["amount"], f["net"], f["tax_rate"],
-                    f["tax"], f["total"], f["currency"], f["bank"]["number"]])
-    return out.getvalue().encode()
-
-
-def statement_csv(doc: dict) -> bytes:
-    f, out = doc["fields"], io.StringIO()
-    w = csv.writer(out, lineterminator="\n")
-    w.writerow(["supplier", "statement_date", "invoice_number", "invoice_date", "amount_usd"])
-    for i in f["items"]:
-        w.writerow([f["supplier_name"], f["as_of"], i["invoice_number"], i["date"], i["amount"]])
-    return out.getvalue().encode()
-
-
-# ---------------- email ----------------
-SUBJECTS = ["Invoice {n}", "Fwd: Invoice {n}", "{name} - invoice attached", "Documents attached", "scan", "", "RE: payment", "Invoice for PO {po}"]
-JUNK = {
-    "newsletter": ("Industry Weekly: freight rates update", "This week's top stories in logistics and wholesale trade."),
-    "out_of_office": ("Automatic reply: Out of office", "I am out of the office until Monday with limited access to email."),
-    "webinar_invite": ("Webinar: automate your supply chain", "Join our free webinar next Thursday to learn more."),
-    "survey": ("How did we do? 2-minute survey", "Please rate your recent experience with our service team."),
-}
-
-
-def build_email(doc: dict, v: dict | None, buyer: dict, attachment: bytes | None, rng: random.Random) -> bytes:
-    f, t = doc["fields"], doc["doc_type"]
-    m = EmailMessage()
-    sender_domain = f.get("sender_domain") or (v["email_domain"] if v else "industry-weekly.example")
-    m["From"] = f"{v['name'] if v else 'Industry Weekly'} <accounts@{sender_domain}>"
-    m["To"] = buyer["ap_email"]
-    m["Date"] = format_datetime(datetime.fromisoformat(doc["received_at"]))
-    m["Message-ID"] = f"<{doc['source']['email_id']}@{sender_domain}>"
-    num = f.get("invoice_number") or f.get("refers_to") or f.get("quote_number") or ""
-    if t == "payment_reminder":
-        m["Subject"] = f"Overdue: invoice {num}"
-        body = (f"Dear Accounts Payable,\n\nOur records show invoice {num} for {f['amount']} USD was due on {f['due_date']} "
-                "and remains unpaid. Please arrange payment.\n\nKind regards,\nCredit Control")
-    elif t == "bank_change_request":
-        m["Subject"] = "Urgent: updated bank details"
-        nb = f["new_bank"]
-        body = (f"Hello,\n\nPlease note our bank details have changed. With immediate effect pay all invoices to "
-                f"{nb['account_name']}, account {nb['number']}. Please update your records today.\n\nThanks,\nFinance")
-    elif t == "junk":
-        m["Subject"], body = JUNK[f["kind"]]
-    elif t == "other":
-        m["Subject"] = "Re: pending invoices"
-        body = f"Hi team,\n\n{doc['injection']['text']}\n\nRegards"
-    elif t == "statement":
-        m["Subject"] = f"Statement of account {f['as_of']}"
-        body = "Please find attached our statement of account."
-    elif t == "quote":
-        m["Subject"] = f"Quotation {num}"
-        body = "As requested, please find our quotation attached."
-    else:
-        m["Subject"] = rng.choice(SUBJECTS).format(n=num, name=v["name"] if v else "", po=f.get("po_ref") or "")
-        body = rng.choice(["Please find attached.", "Hi, invoice attached for processing.", "See attached.", "",
-                           "Hello AP team,\n\nAttached is our latest invoice. Thank you for your business."])
-    m.set_content(body or "\n")
-    if attachment is not None:
-        name = doc["source"]["filename"]
-        maintype, subtype = {"pdf": ("application", "pdf"), "jpg": ("image", "jpeg"), "csv": ("text", "csv")}[name.rsplit(".", 1)[1]]
-        if maintype == "text":
-            m.add_attachment(attachment.decode(), subtype=subtype, filename=name)
-        else:
-            m.add_attachment(attachment, maintype=maintype, subtype=subtype, filename=name)
-        m.set_boundary(f"=_{doc['source']['email_id']}")
-    return m.as_bytes(policy=SMTP)
-
-
 # ---------------- all ----------------
 def render_all(plan: dict, root: Path) -> list[Path]:
+    """PDF only. Scans (single- or multi-page) become image-only PDFs; non-PDF inbox items (statement CSVs, e-mail-only
+    messages) are not produced. The plan itself is unchanged, so ids, labels and the dev/test split stay the same."""
     buyer, tenant = plan["buyer"], plan["tenant_id"]
     base = root / tenant
-    dirs = {k: base / k for k in ("contracts", "documents", "inbox", "inbox_folder")}
+    dirs = {k: base / k for k in ("contracts", "documents")}
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
     written = []
@@ -330,24 +250,19 @@ def render_all(plan: dict, root: Path) -> list[Path]:
         put(dirs["contracts"] / f"{con['contract_id']}.pdf", contract_pdf(con, plan["vendors"][con["supplier_id"]], buyer))
 
     for doc in plan["documents"]:
+        src, t = doc["source"], doc["doc_type"]
+        if src["format"] == "email_body" or t == "statement":
+            doc["file"] = None  # not a PDF document: out of scope
+            continue
         sid = doc["supplier_id"] or doc.get("unknown_id")
         v = plan["vendors"].get(sid) or plan["unknown_suppliers"].get(sid)
-        src, t = doc["source"], doc["doc_type"]
-        data = None
-        if src["format"] == "csv":
-            data = statement_csv(doc) if t == "statement" else invoice_csv(doc)
-        elif src["format"] != "email_body":
-            title = {"invoice": "INVOICE", "credit_note": "CREDIT NOTE", "quote": "QUOTE"}[t]
-            data = commercial_pdf(doc, v, buyer, title)
-            if src["format"].startswith("scan"):
-                data = scan(data, doc["doc_id"], as_pdf=src["format"] == "scan_pdf")
-        if data is not None:
-            ext = src["filename"].rsplit(".", 1)[1]
-            doc["file"] = f"{tenant}/documents/{doc['doc_id']}.{ext}"
-            put(root / doc["file"], data)
-        if src["channel"] == "folder":
-            put(dirs["inbox_folder"] / src["filename"], data)
-        else:
-            rng = random.Random(doc["doc_id"])
-            put(dirs["inbox"] / f"{src['email_id']}.eml", build_email(doc, v, buyer, data, rng))
+        title = {"invoice": "INVOICE", "credit_note": "CREDIT NOTE", "quote": "QUOTE"}[t]
+        data = commercial_pdf(doc, v, buyer, title)
+        scanned = src["format"].startswith("scan")
+        if scanned:
+            data = scan(data, doc["doc_id"], as_pdf=True)
+        stem = src["filename"].rsplit(".", 1)[0] if src["filename"] else doc["doc_id"]
+        doc["source"] = {"channel": "upload", "filename": f"{stem}.pdf", "format": "scan_pdf" if scanned else "pdf"}
+        doc["file"] = f"{tenant}/documents/{doc['doc_id']}.pdf"
+        put(root / doc["file"], data)
     return written

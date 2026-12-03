@@ -1,14 +1,11 @@
-"""End-to-end dataset checks. Needs data/generated/wwi_snapshot.json and data/source/ofac/sdn.csv
-(produced by `uv run python -m generate_scenarios`); skipped when they are absent (e.g. in CI)."""
+"""Sample-PDF generator checks: reproducible bytes and a valid PDF-only dataset, from the committed reference data."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-SNAP = Path("data/generated/wwi_snapshot.json")
-pytestmark = pytest.mark.skipif(not (SNAP.exists() and Path("data/source/ofac/sdn.csv").exists()),
-                                reason="dataset sources not downloaded")
+SNAP = Path("data/reference/wwi_erp_snapshot.json")
 
 
 @pytest.fixture(scope="module")
@@ -39,3 +36,13 @@ def test_small_scale_run_is_valid(two_runs):
         assert validate(root / "gen", root / "eval")["status"] == "valid"
     finally:
         validate_dataset.MIN_PER_EXCEPTION = 10
+
+
+def test_reference_files_match_their_manifest():
+    import hashlib
+
+    import yaml
+
+    for e in yaml.safe_load(Path("data/reference/manifest.yaml").read_text()):
+        assert hashlib.sha256(Path(e["path"]).read_bytes()).hexdigest() == e["sha256"], e["id"]
+        assert e["as_of"]

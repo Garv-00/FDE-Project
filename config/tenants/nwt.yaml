@@ -1,6 +1,10 @@
 tenant_id: nwt
 name: Northwind Traders
-data_dir: nwt
+reference:
+  vendor_master: data/generated/nwt/vendors.json
+  unknown_suppliers: data/generated/nwt/unknown_suppliers.json
+  contract_register: data/generated/nwt/contracts.json
 erp:
-  kind: snapshot         # re-skinned copy of WWI purchase orders, read from a frozen file
-  snapshot: wwi_snapshot.json
+  kind: snapshot               # re-skinned copy of WWI purchase orders, read from a frozen file
+  snapshot: data/reference/wwi_erp_snapshot.json
+samples: data/generated/nwt/samples.json

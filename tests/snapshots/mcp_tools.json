@@ -105,6 +105,94 @@
    "type": "object"
   }
  },
+ "document_ingest": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "input": {
+   "properties": {
+    "path": {
+     "maxLength": 300,
+     "minLength": 1,
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "document_ingestArguments",
+   "type": "object"
+  }
+ },
+ "documents_search": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "doc_type": {
+     "anyOf": [
+      {
+       "enum": [
+        "invoice",
+        "credit_note",
+        "quote",
+        "statement",
+        "contract",
+        "other"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Doc Type"
+    },
+    "k": {
+     "default": 5,
+     "maximum": 20,
+     "minimum": 1,
+     "title": "K",
+     "type": "integer"
+    },
+    "query": {
+     "maxLength": 200,
+     "minLength": 2,
+     "title": "Query",
+     "type": "string"
+    },
+    "supplier_id": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Supplier Id"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "title": "documents_searchArguments",
+   "type": "object"
+  }
+ },
  "erp_get_purchase_order": {
   "annotations": {
    "destructiveHint": false,
@@ -311,6 +399,19 @@
     "invoice_id"
    ],
    "title": "invoice_getArguments",
+   "type": "object"
+  }
+ },
+ "reference_status": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {},
+   "title": "reference_statusArguments",
    "type": "object"
   }
  },

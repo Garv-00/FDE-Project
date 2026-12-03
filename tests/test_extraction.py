@@ -1,5 +1,4 @@
-"""Intake (PLAN.md M4): extractor, classifier, confidence gate, line linking. Unit tests run everywhere; the
-round-trip over the generated documents runs when data/generated exists (it is git-ignored)."""
+"""Extractor, classifier, confidence gate and line linking, on the format-independent document schema."""
 
 from decimal import Decimal
 
@@ -9,7 +8,7 @@ from core.engine import evaluate
 from core.models import Decision, Invoice
 from extraction.classify import classify
 from extraction.invoice import _date, _money, extract_invoice, for_engine
-from extraction.layout import Segment
+from ingest.schema import ParsedDocument, Segment
 
 
 
@@ -73,21 +72,27 @@ def test_low_confidence_fields_are_withheld_and_the_engine_holds():
 
 
 # ---------------- classifier ----------------
-def test_content_beats_email_subject():
-    segs = [seg("CREDIT NOTE", 0.6, 0.05)]
-    assert classify(segs, "application/pdf", subject="Invoice INV-1 attached")["doc_type"] == "credit_note"
+def doc(*segs):
+    return ParsedDocument("test/1", "application/pdf", max(s.page for s in segs), list(segs))
 
 
-@pytest.mark.parametrize("subject, body, want", [
-    ("Urgent: updated bank details", "Please note our bank details have changed.", "bank_change_request"),
-    ("Overdue: invoice 7", "invoice 7 remains unpaid", "payment_reminder"),
-    ("Automatic reply: Out of office", "I am out of the office", "junk"),
-    ("Re: pending invoices", "Please process the attached", "other")])
-def test_email_only_documents(subject, body, want):
-    from extraction.layout import segments
-
-    r = classify(segments(body.encode(), "message/rfc822"), "message/rfc822", subject, body)
+@pytest.mark.parametrize("title, want", [("CREDIT NOTE", "credit_note"), ("INVOICE", "invoice"), ("QUOTATION", "quote"),
+                                         ("MASTER SUPPLY AGREEMENT", "contract"), ("Statement of account", "statement")])
+def test_title_decides_the_type(title, want):
+    r = classify(doc(seg(title, 0.6, 0.05), seg("Total 10.00", 0.6, 0.5)))
     assert r["doc_type"] == want and r["signals"]
+
+
+def test_no_title_falls_back_to_content_then_other():
+    assert classify(doc(seg("Invoice for March", 0.1, 0.1), seg("Total 10.00", 0.1, 0.5)))["doc_type"] == "invoice"
+    assert classify(doc(seg("Meeting notes", 0.1, 0.1)))["doc_type"] == "other"
+
+
+def test_contract_number_links_a_contract_pdf():
+    from extraction.classify import contract_number
+
+    assert contract_number(doc(seg("Contract No. C-WWI-S004", 0.1, 0.1))) == "C-WWI-S004"
+    assert contract_number(doc(seg("Contract", 0.1, 0.1))) is None
 
 
 # ---------------- line linking (engine) ----------------

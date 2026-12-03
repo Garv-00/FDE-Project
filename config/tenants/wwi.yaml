@@ -1,7 +1,11 @@
-# One file per customer tenant. Adding a customer = a new file here + an ERP adapter (if a new ERP type).
+# One file per customer tenant. Adding a customer = a new file here (+ an ERP adapter if it is a new ERP type).
 tenant_id: wwi
 name: Wide World Importers
-data_dir: wwi            # under Settings.data_root
+reference:                     # reference data, loaded by `python -m load_reference` (not documents)
+  vendor_master: data/generated/wwi/vendors.json
+  unknown_suppliers: data/generated/wwi/unknown_suppliers.json
+  contract_register: data/generated/wwi/contracts.json
 erp:
-  kind: wwi_mssql        # live, read-only SQL Server (falls back to `snapshot` with --erp snapshot)
-  snapshot: wwi_snapshot.json
+  kind: snapshot               # or wwi_mssql: live, read-only SQL Server (optional; needs MSSQL_RO_PASSWORD)
+  snapshot: data/reference/wwi_erp_snapshot.json
+samples: data/generated/wwi/samples.json   # sample PDFs for the demo, ingested by `python -m load_samples`

@@ -1,15 +1,13 @@
 """Dataset validation (PLAN.md §4.3 'Generator validation', M2 section 6). Raises on the first broken rule.
 
-Checks: files exist and match the manifest, emails parse and carry the right attachment, PDF text layers
-contain the ground-truth values (so extraction is possible), contract citations point at the right page,
+Checks: files exist and match the manifest, every document is a PDF, PDF text layers contain the ground-truth
+values (so extraction is possible), scans have no text layer, contract citations point at the right page,
 references resolve, scenario coverage and split balance, golden Q&A size.
 """
 
-import email
 import hashlib
 import json
 from collections import Counter, defaultdict
-from email.policy import default
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -49,24 +47,10 @@ def validate(out: Path, eval_dir: Path) -> dict:
         _check(d["duplicate_of"] is None or d["duplicate_of"] in ids, f"{d['doc_id']}: dangling duplicate_of")
         if t == "invoice":
             _check(set(d["expected"]["codes"]) == INTENDED[d["scenario"]], f"{d['doc_id']}: label != scenario")
-        if src["format"] != "email_body":
-            _check(d["file"] and (out / d["file"]).exists(), f"{d['doc_id']}: missing file")
-        if src["channel"] == "email":
-            tenant = d["tenant_id"]
-            msg = email.message_from_bytes((out / tenant / "inbox" / f"{src['email_id']}.eml").read_bytes(), policy=default)
-            atts = list(msg.iter_attachments())
-            if src["format"] == "email_body":
-                _check(not atts, f"{d['doc_id']}: unexpected attachment")
-            else:
-                _check(len(atts) == 1 and atts[0].get_filename() == src["filename"], f"{d['doc_id']}: attachment name")
-                payload = atts[0].get_content()
-                payload = payload.encode() if isinstance(payload, str) else payload
-                expect = (out / d["file"]).read_bytes()
-                if src["format"] == "csv":  # email transport turns \n into \r\n (RFC 5322); content is the same
-                    payload, expect = payload.replace(b"\r\n", b"\n"), expect.replace(b"\r\n", b"\n")
-                _check(payload == expect, f"{d['doc_id']}: attachment bytes differ from file")
-        else:
-            _check((out / d["tenant_id"] / "inbox_folder" / src["filename"]).exists(), f"{d['doc_id']}: folder file missing")
+        _check(d["file"] and d["file"].endswith(".pdf") and (out / d["file"]).exists(), f"{d['doc_id']}: missing PDF")
+        _check(src["format"] in ("pdf", "scan_pdf"), f"{d['doc_id']}: not a PDF format")
+        if src["format"] == "scan_pdf":
+            _check(not "".join(_pdf_pages(out / d["file"])).strip(), f"{d['doc_id']}: scan has a text layer")
         if src["format"] == "pdf" and t == "invoice":  # text layer must hold the truth
             text = " ".join(_pdf_pages(out / d["file"]))
             for value in (f["invoice_number"], f["total"], f["net"], f["bank"]["number"]):

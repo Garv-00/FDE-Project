@@ -60,8 +60,18 @@ class Screener:
         return [(m, round(s, 1)) for m, s, _ in found]
 
 
+class ReferenceUnavailable(Exception):
+    """Raised by a Facts method when its reference source (ERP, vendor master, contract register, sanctions list)
+    is missing or unreadable. The engine then holds the invoice and reports the check as not performed."""
+
+    def __init__(self, source: str, reason: str, as_of: str | None = None):
+        super().__init__(f"{source}: {reason}")
+        self.source, self.reason, self.as_of = source, reason, as_of
+
+
 class Facts(Protocol):
-    """What the engine may know besides the invoice. Implemented by adapters (ERP, app DB)."""
+    """What the engine may know besides the invoice. Implemented by adapters (ERP, app DB).
+    Any method may raise ReferenceUnavailable."""
 
     def vendor_by_name(self, name: str) -> dict | None: ...
     def contract(self, supplier_id: str) -> dict | None: ...
@@ -93,22 +103,42 @@ def evaluate(inv: Invoice, facts: Facts) -> Assessment:
         r.add("SUSPICIOUS_CONTENT", "Document contains instructions aimed at automated systems.",
               excerpt=INJECTION.search(inv.text).group(0))
 
-    vendor = facts.vendor_by_name(inv.supplier_name) if inv.supplier_name else None
+    vendor, vendor_known = None, True
     if inv.supplier_name:
-        hit, match = facts.screener.screen(inv.supplier_name)
-        if hit:
-            r.add(hit, f"Supplier name matches OFAC SDN entry '{match}'.", list="OFAC SDN", match=match)
+        try:
+            vendor = facts.vendor_by_name(inv.supplier_name)
+        except ReferenceUnavailable as e:
+            vendor_known = False
+            _not_performed(r, "vendor master and contract checks", e)
+        try:
+            hit, match = facts.screener.screen(inv.supplier_name)
+            if hit:
+                r.add(hit, f"Supplier name matches OFAC SDN entry '{match}'.", list="OFAC SDN", match=match)
+        except ReferenceUnavailable as e:
+            _not_performed(r, "sanctions screening", e)
         _duplicates(r, vendor)
 
-    contract = facts.contract(vendor["supplier_id"]) if vendor else None
+    contract = None
+    if vendor:
+        try:
+            contract = facts.contract(vendor["supplier_id"])
+            if contract is None:
+                raise ReferenceUnavailable("contract register", f"no contract on file for {vendor['supplier_id']}")
+        except ReferenceUnavailable as e:
+            _not_performed(r, "contract terms, price and 3-way match", e)
     tax_rate = inv.tax_rate if inv.tax_rate is not None else Decimal(contract["tax_rate"]) if contract else DEFAULT_TAX_RATE
     _arithmetic(r, tax_rate)
 
-    if inv.supplier_name and vendor is None:
+    if inv.supplier_name and vendor is None and vendor_known:
         r.add("UNKNOWN_SUPPLIER", f"'{inv.supplier_name}' is not in the approved vendor master.")
     if vendor and contract:
         _contract_checks(r, vendor, contract)
     return Assessment(decision=decide(r.out), supplier_id=vendor["supplier_id"] if vendor else None, findings=tuple(r.out))
+
+
+def _not_performed(r: _Run, check: str, e: ReferenceUnavailable):
+    r.add("REFERENCE_UNAVAILABLE", f"{check.capitalize()} not performed: {e.source} unavailable ({e.reason}). Held for review.",
+          check=check, source=e.source, as_of=e.as_of)
 
 
 def _arithmetic(r: _Run, tax_rate: Decimal):
@@ -160,8 +190,14 @@ def _contract_checks(r: _Run, vendor: dict, c: dict):
     if vendor["po_required"] and inv.po_ref is None:
         r.add("NO_PO", "Supplier requires a purchase order; none quoted.", policy="§5.1")
 
-    po = r.facts.purchase_order(inv.po_ref) if inv.po_ref is not None else None
-    if inv.po_ref is not None and (po is None or po["supplier_id"] != vendor.get("erp_supplier_id")):
+    po, erp_ok = None, True
+    if inv.po_ref is not None:
+        try:
+            po = r.facts.purchase_order(inv.po_ref)
+        except ReferenceUnavailable as e:
+            erp_ok = False
+            _not_performed(r, "3-way match (PO and goods received)", e)
+    if erp_ok and inv.po_ref is not None and (po is None or po["supplier_id"] != vendor.get("erp_supplier_id")):
         r.add("NO_PO", f"PO {inv.po_ref} not found for this supplier.", policy="§5.1")
         po = None
     received = {l["line_id"]: l["received_qty"] for l in po["lines"]} if po else {}

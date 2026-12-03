@@ -2,14 +2,13 @@
 and confidence it came from. Deterministic, no LLM: values that cannot be read or parsed are left empty,
 and fields below CONFIDENCE_MIN are withheld from the engine, which then holds the invoice (fail closed)."""
 
-import csv
-import io
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from core.engine import REQUIRED
 from core.policy import CONFIDENCE_MIN
-from extraction.layout import Segment, full_text, rows
+from ingest.schema import Segment, full_text, rows
 
 EXTRACTOR_VERSION = "labels-3"
 MONEY = re.compile(r"^-?\d{1,3}(?:,?\d{3})*\.\d{2}$")
@@ -168,26 +167,15 @@ def _lines(d: _Doc):
         d.prov["lines"] = {"value": None, "page": None, "bbox": None, "confidence": 0.0}
 
 
-def extract_invoice_csv(data: bytes) -> dict:
-    """Structured CSV invoices (one row per line): read the columns directly; provenance is row/column."""
-    rows_ = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"))))
-    if not rows_:
-        return {"fields": {}, "provenance": {}, "low_confidence": []}
-    r = rows_[0]
-    f = {"supplier_name": r["supplier"], "invoice_number": r["invoice_number"], "invoice_date": r["invoice_date"],
-         "po_ref": int(r["po_ref"]) if r["po_ref"] else None, "payment_terms_days": int(r["terms_days"]),
-         "net": r["net"], "tax_rate": r["tax_rate"], "tax": r["tax"], "total": r["total"], "currency": r["currency"],
-         "bank": {"account_name": r["supplier"], "number": r["bank_account"], "swift": None},
-         "lines": [{"description": x["description"], "qty": x["qty"], "unit_price": x["unit_price"], "amount": x["amount"],
-                    "stock_item_id": int(x["stock_item_id"]) if x["stock_item_id"] else None} for x in rows_],
-         "text": data.decode("utf-8-sig")}
-    prov = {k: {"value": str(v), "page": 1, "bbox": None, "confidence": 1.0, "span": f"row 2 column {k}"}
-            for k, v in f.items() if k not in ("lines", "text", "bank")}
-    return {"fields": f, "provenance": prov, "low_confidence": []}
-
-
 def for_engine(extraction: dict) -> dict:
     """The fields the checks engine may use: anything read below CONFIDENCE_MIN is withheld, so the engine
     reports it as missing and holds the invoice instead of deciding on a guess."""
     low = set(extraction["low_confidence"])
     return {k: v for k, v in extraction["fields"].items() if k not in low and v is not None}
+
+
+def missing_fields(extraction: dict) -> list[str]:
+    """Required fields the checks engine will not get (unread, unparseable or low confidence): the reason an
+    invoice in an unknown layout is held."""
+    usable = for_engine(extraction)
+    return [f for f in REQUIRED if f not in usable] + ([] if usable.get("lines") else ["lines"])
