@@ -45,7 +45,6 @@
         <button class="btn quiet" id="bell" type="button" aria-expanded="false" aria-controls="bell-pop">Notifications <span class="count" id="bell-count" hidden></span></button>
         <div class="pop" id="bell-pop" hidden></div>
       </div>
-      <button class="btn quiet" id="chat-btn" type="button" aria-expanded="false" aria-controls="chat">Ask</button>
       <div class="who" id="who"></div>
       <button class="btn quiet" id="signout" type="button">Sign out</button>
     </header>
@@ -53,19 +52,27 @@
   </div>
 </div>
 
-<aside id="chat" class="chat" aria-labelledby="chat-title" hidden>
-  <header><h2 id="chat-title">Ask about your work</h2>
-    <button class="btn quiet" id="chat-close" type="button">Close</button></header>
-  <div class="log" id="chat-log" aria-live="polite">
-    <p class="muted small">The assistant reads only what you can read and cites its sources. It cannot approve, pay or change anything.</p>
-  </div>
-  <form id="chat-form">
-    <label for="chat-q">Question</label>
-    <textarea id="chat-q" required minlength="2" maxlength="1000"></textarea>
-    <label class="inline" id="chat-case-wrap" hidden><input type="checkbox" id="chat-case" checked> <span id="chat-case-label"></span></label>
-    <button class="btn" type="submit">Ask</button>
+<button id="ai-fab" class="ai-fab" type="button" aria-label="Open the assistant (Ctrl+/)" title="Assistant (Ctrl+/)" aria-expanded="false" aria-controls="ai-pop" hidden>
+  <svg class="bot" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="3.2" r="1.8" fill="currentColor"/><rect x="5" y="8" width="22" height="17" rx="8" fill="currentColor"/><rect x="8.5" y="12" width="15" height="8" rx="4" class="visor"/><circle cx="12.8" cy="16" r="1.7" class="eye"/><circle cx="19.2" cy="16" r="1.7" class="eye"/><path d="M11 28.5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</button>
+<section id="ai-pop" class="ai-pop" role="dialog" aria-labelledby="ai-title" hidden>
+  <header class="ai-head">
+    <span class="ai-avatar"><svg class="bot" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="3.2" r="1.8" fill="currentColor"/><rect x="5" y="8" width="22" height="17" rx="8" fill="currentColor"/><rect x="8.5" y="12" width="15" height="8" rx="4" class="visor"/><circle cx="12.8" cy="16" r="1.7" class="eye"/><circle cx="19.2" cy="16" r="1.7" class="eye"/><path d="M11 28.5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+    <div class="ai-title"><h2 id="ai-title">Assistant</h2><p>Answers from your records, with sources</p></div>
+    <div class="ai-tools">
+      <button class="icon-btn" id="ai-new" type="button" aria-label="New conversation" title="New conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <a class="icon-btn" id="ai-full" href="#/assistant" aria-label="Open full screen" title="Open full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></a>
+      <button class="icon-btn" id="ai-close" type="button" aria-label="Close assistant" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </header>
+  <div class="ai-log" id="ai-log" aria-live="polite"></div>
+  <form class="composer" id="ai-form">
+    <label for="ai-q" class="sr-only">Message the assistant</label>
+    <textarea id="ai-q" rows="1" maxlength="2000" placeholder="Ask about a case, PO or policy"></textarea>
+    <button class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
   </form>
-</aside>
+  <p class="composer-hint">Enter to send · Shift+Enter for a new line · read-only</p>
+</section>
 
 <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>

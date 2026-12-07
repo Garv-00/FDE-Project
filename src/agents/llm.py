@@ -44,12 +44,12 @@ class NoProvider:
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str):
+    def __init__(self, model: str, api_key: str | None = None):
         import anthropic
 
         self.model = model
         self._anthropic = anthropic
-        self.client = anthropic.Anthropic(max_retries=2)
+        self.client = anthropic.Anthropic(max_retries=2, **({"api_key": api_key} if api_key else {}))
 
     def complete(self, system: str, user: str, max_tokens: int = 1500, timeout: float = 60) -> Reply:
         a = self._anthropic
@@ -77,7 +77,8 @@ class LocalProvider:
     def complete(self, system: str, user: str, max_tokens: int = 1500, timeout: float = 60) -> Reply:
         import httpx
 
-        body = {"model": self.model, "max_tokens": max_tokens,
+        body = {"model": self.model, "max_tokens": max_tokens, "temperature": 0.1,
+                "response_format": {"type": "json_object"},  # every agent prompt asks for one JSON object
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         for attempt in range(3):
             try:
@@ -94,14 +95,23 @@ class LocalProvider:
 
 
 def make_provider():
-    kind = os.environ.get("LLM_PROVIDER", "none").lower()
+    """The configured provider. Environment variables win over .env (so tests and containers can override)."""
+    from settings import Settings
+
+    try:
+        s = Settings()
+        kind, model, base = s.llm_provider.lower(), s.llm_model, s.llm_base_url
+        key = s.anthropic_api_key.get_secret_value() if s.anthropic_api_key else None
+    except Exception:  # noqa: BLE001 - no usable settings: environment only
+        kind, model, base = os.environ.get("LLM_PROVIDER", "none").lower(), os.environ.get("LLM_MODEL", ""), os.environ.get("LLM_BASE_URL", "")
+        key = None
     if kind == "anthropic":
         try:
-            return AnthropicProvider(os.environ.get("LLM_MODEL", "claude-opus-5-5"))
+            return AnthropicProvider(model or "claude-opus-5-5", key)
         except Exception:  # noqa: BLE001 - missing credentials: run without a model, say so in traces
             return NoProvider()
-    if kind == "local" and os.environ.get("LLM_BASE_URL"):
-        return LocalProvider(os.environ["LLM_BASE_URL"], os.environ.get("LLM_MODEL", "llama3.1"))
+    if kind == "local" and base:
+        return LocalProvider(base, model or "llama3.1")
     return NoProvider()
 
 

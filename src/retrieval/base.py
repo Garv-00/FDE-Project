@@ -25,10 +25,13 @@ class Retriever(Protocol):
                supplier_id: str | None = None) -> list[Passage]: ...
 
 
-def make_retriever(name: str) -> Retriever:
+def make_retriever(name: str, settings=None) -> Retriever:
+    from retrieval.hybrid import HybridRetriever
     from retrieval.keyword import KeywordRetriever
 
-    available = {"keyword": KeywordRetriever}
-    if name not in available:
-        raise ValueError(f"unknown retriever {name!r} (available: {sorted(available)})")
-    return available[name]()
+    if name == "keyword":
+        return KeywordRetriever()
+    if name == "hybrid":
+        from retrieval.embeddings import make_embedder
+        return HybridRetriever(make_embedder(settings) if settings is not None else None)
+    raise ValueError(f"unknown retriever {name!r} (available: ['hybrid', 'keyword'])")

@@ -1,4 +1,5 @@
 .env
+.env.example
 __pycache__/
 venv/
 .venv/
@@ -24,6 +25,7 @@ data/models/
 .understand-anything/
 .agents/
 .claude/
+.claude/skills/
 skills-lock.json
 
 # Generated eval reports (re-create with: python -m datagen.eval_inputs)
@@ -43,7 +45,7 @@ htmlcov/
 *.log
 
 # Internal planning notes (kept locally, not published)
-docs/PLAN.md
-docs/DISCOVERY.md
-docs/competitor_teardown.md
-docs/dataset_decision_memo.md
+docs/
+
+
+.github

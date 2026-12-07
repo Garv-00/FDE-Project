@@ -32,7 +32,7 @@ from services.auth import Principal, current, resolve
 from services.runtime import AppError, Runtime, Services
 from settings import Settings
 
-VERSION = "0.3.0"  # tools are additive; v1 tool contracts are frozen by tests/snapshots
+VERSION = "0.4.0"  # tools are additive; v1 tool contracts are frozen by tests/snapshots
 log = logging.getLogger("mcp_server")
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 INGEST = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -207,6 +207,23 @@ def build_server(svc: Services, local_principal: Principal | None = None, auth: 
     @tool(chat_agent.ask)
     def assistant_ask(question: Annotated[str, Field(min_length=2, max_length=1000)], case_id: Id | None = None) -> dict:
         """Ask a question about your documents or a case. The answer cites its sources; it never changes anything."""
+
+    # ---------------- agents (v0.4, additive) ----------------
+    from agents import orchestrator
+    from agents import tools as agent_tools
+
+    @tool(lambda ctx, question: orchestrator.answer(ctx, question))
+    def agent_ask(question: Annotated[str, Field(min_length=2, max_length=2000)]) -> dict:
+        """Ask the multi-agent assistant: the orchestrator routes to the audit, procurement, payments and knowledge
+        agents, reads live records through their tools and returns a cited answer. Read-only; it never changes data."""
+
+    @tool(lambda ctx, days=7: {"facts": agent_tools.payments_due(ctx, days)})
+    def payments_due(days: Annotated[int, Field(ge=0, le=365)] = 7) -> dict:
+        """Audited payments waiting for a person to release them, due within `days`. Nothing here moves money."""
+
+    @tool(lambda ctx, query: {"sections": agent_tools.policy_lookup(ctx, query)})
+    def policy_lookup(query: Annotated[str, Field(min_length=2, max_length=500)]) -> dict:
+        """Company policy sections relevant to a question (read from the current policy files)."""
 
     # ---------------- resources ----------------
     def resource(uri, service, render, **kw):

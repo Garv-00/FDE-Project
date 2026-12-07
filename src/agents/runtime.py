@@ -13,7 +13,7 @@ from agents.llm import LlmUnavailable, make_provider
 
 MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "12"))
 MAX_COST_USD = float(os.environ.get("AGENT_MAX_COST_USD", "0.50"))
-STEP_TIMEOUT_S = float(os.environ.get("AGENT_STEP_TIMEOUT_S", "60"))
+STEP_TIMEOUT_S = float(os.environ.get("AGENT_STEP_TIMEOUT_S", "180"))  # local CPU models are slow
 
 
 class BudgetExceeded(Exception):

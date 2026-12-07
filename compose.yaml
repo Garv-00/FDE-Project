@@ -22,6 +22,15 @@ x-app: &app
     LLM_BASE_URL: ${LLM_BASE_URL:-}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    RETRIEVER: ${RETRIEVER:-keyword}
+    EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+    EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+    EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+    PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8000}
+    SANCTIONS_REFRESH_URL: ${SANCTIONS_REFRESH_URL:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"   # reach a model server (Ollama) running on this machine
 
 services:
   # App database: documents, chunks, invoices, reference data, audit (+ pgvector for later semantic search).
@@ -72,6 +81,15 @@ services:
   worker:
     <<: *app
     command: ["python", "-m", "worker"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Freshness jobs: embeddings for new documents, daily sanctions refresh, master-data drop folder (python -m jobs).
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "jobs"]
     depends_on:
       init:
         condition: service_completed_successfully

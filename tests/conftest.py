@@ -12,6 +12,9 @@ import os as _os
 
 # Local hosts whose system OpenSSL config the bundled OpenSSL cannot load (see config/openssl-local.cnf).
 _os.environ.setdefault("OPENSSL_CONF", str(Path(__file__).resolve().parent.parent / "config" / "openssl-local.cnf"))
+# Tests never call a language model or an embeddings service, whatever .env says (deterministic, free, offline).
+_os.environ["LLM_PROVIDER"] = "none"
+_os.environ["EMBEDDING_PROVIDER"] = "none"
 import pytest
 
 TEST_DB = __import__("os").environ.get("TEST_DB", "assurance_test")  # parallel runners use their own

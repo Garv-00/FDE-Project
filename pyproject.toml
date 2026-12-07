@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Invoice & Contract Assurance (Procure-to-Pay) with a custom MCP server. See docs/PLAN.md."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "a2a-sdk[http-server]>=1.4.0",
     "anthropic>=2.16.0",
     "cryptography>=51.0.0",
     "fastapi>=0.165.1",

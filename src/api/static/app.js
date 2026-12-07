@@ -145,7 +145,8 @@ async function attempt(fn, okMsg) {
 // ---------- sign in / shell ----------
 function showSignIn(msg) {
   S.me = null;
-  $("#app").hidden = true; $("#chat").hidden = true;
+  $("#app").hidden = true; aiOpen(false); $("#ai-fab").hidden = true;
+  sessionStorage.removeItem("ai-conv"); AI.conv = null; AI.loaded = false; clear($("#ai-log"));
   $("#signin").hidden = false;
   $("#signin-err").textContent = msg || "";
   $("#si-user").focus();
@@ -169,7 +170,7 @@ $("#signout").addEventListener("click", async () => {
 });
 
 const NAV = [
-  ["Work", [["#/", "Home"], ["#/cases", "Work queue"], ["#/tasks", "Tasks"], ["#/audit", "Audit queue", "audit.decide"],
+  ["Work", [["#/", "Home"], ["#/assistant", "Assistant"], ["#/cases", "Work queue"], ["#/tasks", "Tasks"], ["#/audit", "Audit queue", "audit.decide"],
             ["#/payments", "Payments", "payment.release"], ["#/upload", "Add documents", "write"], ["#/notifications", "Notifications"]]],
   ["Records", [["#/crm", "Suppliers"], ["#/reports", "Reports", "report"], ["#/workflows", "How work flows"]]],
   ["Administration", [["#/admin/users", "Users", "admin"], ["#/admin/tools", "Connected tools", "admin"], ["#/admin/import", "Import and export", "admin"]]],
@@ -201,6 +202,7 @@ async function boot() {
   clear($("#who")).append(h("b", { text: m.display_name }), `${m.role_title || human(m.role)}${m.department ? ", " + human(m.department) : ""}`);
   renderNav();
   loadNotes();
+  $("#ai-fab").hidden = false;
   if (!S.workflows) api("/v1/workflows").then((w) => { S.workflows = w; }).catch(() => {});
   route();
 }
@@ -240,7 +242,7 @@ document.addEventListener("click", (e) => { if (!$("#bell-wrap").contains(e.targ
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("#bell-pop").hidden) { closeBell(); $("#bell").focus(); }
-  else if (!$("#chat").hidden) toggleChat(false);
+  else if (!$("#ai-pop").hidden) aiOpen(false);
   else if ($("#rail").classList.contains("open")) toggleRail(false);
 });
 
@@ -258,41 +260,165 @@ $("#search-form").addEventListener("submit", (e) => {
   if (q.length >= 2) location.hash = "#/search?q=" + encodeURIComponent(q);
 });
 
-// ---------- chat ----------
-function toggleChat(open) {
-  $("#chat").hidden = !open;
-  $("#chat-btn").setAttribute("aria-expanded", String(open));
-  if (open) {
-    $("#chat-case-wrap").hidden = !S.caseId;
-    $("#chat-case-label").textContent = S.caseId ? `About case ${S.caseId}` : "";
-    $("#chat-q").focus();
-  } else $("#chat-btn").focus();
+// ---------- assistant: shared pieces (popup + full page) ----------
+const AGENT_TITLES = { assistant: "Orchestrator", audit: "Audit agent", procurement: "Procurement agent", payments: "Payments agent", knowledge: "Knowledge agent" };
+const agentTitle = (n) => AGENT_TITLES[n] || n;
+
+/* Enter sends, Shift+Enter is a new line; IME composition (e.g. Hindi, Chinese input) never sends. Grows with the text. */
+function wireComposer(form, ta) {
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; ta.style.overflowY = ta.scrollHeight > 160 ? "auto" : "hidden"; };
+  ta.addEventListener("input", grow);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (e.isComposing || e.keyCode === 229 || e.repeat) return;
+    form.requestSubmit();
+  });
+  return () => { ta.value = ""; grow(); };
 }
-$("#chat-btn").addEventListener("click", () => toggleChat($("#chat").hidden));
-$("#chat-close").addEventListener("click", () => toggleChat(false));
-$("#chat-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const q = $("#chat-q").value.trim();
-  if (q.length < 2) return;
-  const body = { question: q };
-  if (S.caseId && $("#chat-case").checked) body.case_id = S.caseId;
-  const log = $("#chat-log");
-  const entry = h("div", {}, h("div", { class: "q", text: q }), h("div", { class: "a muted", text: "Reading sources..." }));
-  log.append(entry); log.scrollTop = log.scrollHeight;
-  $("#chat-q").value = "";
-  try {
-    const out = await api("/v1/chat", { method: "POST", body });
-    const a = entry.querySelector(".a");
-    a.className = "a"; a.textContent = out.answer;
-    entry.append(h("div", { class: "small muted", text: `Mode: ${out.mode}. This is a system answer, not a decision.` }));
-    if (out.citations && out.citations.length) {
-      add(entry, [h("ol", { class: "cites" }, out.citations.map((c) => h("li", {}, `[${c.n}] `,
-        c.case_id ? h("a", { href: `#/cases/${encodeURIComponent(c.case_id)}`, text: `${c.case_id}` }) : null,
-        ` ${c.kind || ""} ${c.filename || ""}${c.page ? ", page " + c.page : ""}`,
-        c.text ? h("div", { class: "muted", text: c.text.slice(0, 220) }) : null)))]);
+
+function citeList(cites) {
+  if (!cites || !cites.length) return null;
+  return h("ol", { class: "cites" }, cites.map((c) => h("li", {}, h("span", { class: "n", text: `[${c.n}]` }), " ",
+    c.case_id ? h("a", { href: `#/cases/${encodeURIComponent(c.case_id)}`, text: c.case_id }) : null,
+    c.filename ? ` ${c.filename}${c.page ? ", page " + c.page : ""}${c.section ? ", " + c.section : ""}` : "",
+    h("span", { class: "badge b-plain", text: `${agentTitle(c.agent || "")} · ${c.tool || c.kind}` }),
+    c.untrusted ? h("span", { class: "badge b-warn", text: "external agent" }) : null,
+    h("div", { class: "muted", text: (c.text || "").slice(0, 260) }))));
+}
+
+function traceBox(agents) {
+  if (!agents || !agents.length) return null;
+  return h("details", { class: "trace" }, h("summary", { text: `How this was answered: ${agents.map((a) => agentTitle(a.agent)).join(", ")}` }),
+    h("ul", {}, agents.map((a) => h("li", {}, h("strong", { text: agentTitle(a.agent) }), a.external ? " (external, A2A)" : "",
+      h("ul", {}, (a.calls || []).map((c) => h("li", {}, h("code", { text: c.tool }), c.args ? ` ${JSON.stringify(c.args)}` : "",
+        " ", h("span", { class: `badge ${c.ok ? "b-ok" : "b-bad"}`, text: c.ok ? `${c.results ?? ""} result(s)`.trim() : (c.error || "failed") }))))))));
+}
+
+function msgAssistant(text, d) {
+  d = d || {};
+  return h("div", { class: "msg a" },
+    h("div", { class: "meta" }, "Assistant", d.mode && d.mode !== "help" ? h("span", { class: `badge ${d.mode === "model" ? "b-sys" : "b-plain"}`, text: d.mode === "model" ? `written by model (${d.provider})` : "facts only" }) : null),
+    h("div", { class: "body", text }),
+    (d.proposals || []).length ? h("div", { class: "props" }, d.proposals.map((p) => h("a", { class: "btn quiet", href: `#/cases/${encodeURIComponent(p.case_id)}`, text: p.label, title: p.note }))) : null,
+    d.mode === "model" ? citeList(d.citations)
+      : (d.citations || []).length ? h("details", { class: "trace" }, h("summary", { text: `Sources (${d.citations.length})` }), citeList(d.citations)) : null,
+    traceBox(d.agents));
+}
+const msgUser = (text) => h("div", { class: "msg u" }, h("div", { class: "body", text }));
+
+function msgPending() {
+  const steps = h("ol", { class: "progress" }, h("li", { text: "Choosing agents" }));
+  const el = h("div", { class: "msg a pending" }, h("div", { class: "meta" }, "Assistant", h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i"))), steps);
+  el.onEvent = (ev) => {
+    if (ev.type === "route") steps.replaceChildren(h("li", { text: `Asking ${ev.agents.map(agentTitle).join(", ")}` }));
+    else if (ev.type === "agent_start") steps.append(h("li", { text: `${agentTitle(ev.agent)} is reading records` }));
+    else if (ev.type === "agent_done") steps.lastChild.textContent = `${agentTitle(ev.agent)}: ${(ev.calls || []).map((c) => c.tool + (c.ok ? " ✓" : " ✗")).join(", ") || "nothing to read"}`;
+    else if (ev.type === "composing") steps.append(h("li", { text: ev.model === "none" ? `Listing ${ev.facts} fact(s)` : `Writing the answer from ${ev.facts} fact(s)` }));
+  };
+  return el;
+}
+
+async function newConversation() { return (await api("/v1/assistant/conversations", { method: "POST", body: {} })).conversation_id; }
+
+async function streamTurn(conv, text, onEvent) {
+  const r = await fetch(`/v1/assistant/conversations/${conv}/stream`, { method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf || "" }, body: JSON.stringify({ text }) });
+  if (r.status === 401) { showSignIn("Your session ended. Sign in again."); throw new ApiError(401, null); }
+  if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null));
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", final = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (!line.startsWith("data: ")) continue;
+      const ev = JSON.parse(line.slice(6));
+      if (ev.type === "error") throw new ApiError(400, ev);
+      if (ev.type === "done") final = ev; else onEvent(ev);
     }
-  } catch (err) { entry.querySelector(".a").textContent = err.message; entry.querySelector(".a").className = "a err"; }
+  }
+  if (!final) throw new Error("The assistant did not finish. Try again.");
+  return final;
+}
+
+/* One exchange in a log element: user bubble, live progress, then the answer. Returns the conversation id. */
+async function exchange(log, conv, text) {
+  conv = conv || await newConversation();
+  log.querySelector(".ai-empty")?.remove();
+  log.append(msgUser(text));
+  const pending = msgPending();
+  log.append(pending); log.scrollTop = log.scrollHeight;
+  try {
+    const done = await streamTurn(conv, text, (ev) => { pending.onEvent(ev); log.scrollTop = log.scrollHeight; });
+    pending.replaceWith(msgAssistant(done.answer, done));
+  } catch (e) {
+    pending.replaceWith(h("div", { class: "msg a" }, h("p", { class: "err", text: e.message })));
+  }
   log.scrollTop = log.scrollHeight;
+  return conv;
+}
+
+function suggestions(onPick) {
+  const id = S.caseId;
+  const qs = id ? [`Why is ${id} in its current state?`, `What happens next on ${id}?`, "What payments are due this week?"]
+    : ["What payments are due this week?", "Which cases are open?", "What does our policy say about price tolerance?", "What is still open on PO 12?"];
+  return h("div", { class: "ai-empty" },
+    h("p", { text: id ? `Ask about case ${id}, or anything in your records.` : "Ask in plain words. Agents read your live records and cite every fact." }),
+    h("div", { class: "chips" }, qs.map((q) => h("button", { class: "chip", type: "button", text: q, onclick: () => onPick(q) }))));
+}
+
+// ---------- assistant popup ----------
+const AI = { conv: sessionStorage.getItem("ai-conv"), loaded: false, busy: false };
+const aiReset = wireComposer($("#ai-form"), $("#ai-q"));
+
+async function aiLoad() {
+  const log = clear($("#ai-log"));
+  AI.loaded = true;
+  if (AI.conv) {
+    try {
+      const c = await api(`/v1/assistant/conversations/${AI.conv}`);
+      for (const t of c.turns.slice(-12)) log.append(t.role === "user" ? msgUser(t.content) : msgAssistant(t.content, t.data));
+    } catch { AI.conv = null; sessionStorage.removeItem("ai-conv"); }
+  }
+  if (!log.children.length) log.append(suggestions(aiSend));
+  log.scrollTop = log.scrollHeight;
+}
+
+function aiOpen(open) {
+  const pop = $("#ai-pop"), fab = $("#ai-fab");
+  if (pop.hidden === !open) return;  // already in that state
+  pop.hidden = !open;
+  fab.setAttribute("aria-expanded", String(open));
+  fab.classList.toggle("on", open);
+  if (!open) return;
+  $("#ai-full").href = AI.conv ? `#/assistant/${AI.conv}` : "#/assistant";
+  if (!AI.loaded) aiLoad();
+  else if (!AI.conv) clear($("#ai-log")).append(suggestions(aiSend));  // page changed: case-aware suggestions
+  $("#ai-q").focus();
+}
+
+async function aiSend(text) {
+  text = (text || "").trim();
+  if (text.length < 2 || AI.busy) return;
+  AI.busy = true; aiReset(); $("#ai-form .send").disabled = true;
+  try {
+    AI.conv = await exchange($("#ai-log"), AI.conv, text);
+    sessionStorage.setItem("ai-conv", AI.conv);
+    $("#ai-full").href = `#/assistant/${AI.conv}`;
+  } finally { AI.busy = false; $("#ai-form .send").disabled = false; $("#ai-q").focus(); }
+}
+
+$("#ai-fab").addEventListener("click", () => aiOpen($("#ai-pop").hidden));
+$("#ai-close").addEventListener("click", () => { aiOpen(false); $("#ai-fab").focus(); });
+$("#ai-full").addEventListener("click", () => aiOpen(false));
+$("#ai-new").addEventListener("click", () => { AI.conv = null; sessionStorage.removeItem("ai-conv"); $("#ai-full").href = "#/assistant"; clear($("#ai-log")).append(suggestions(aiSend)); $("#ai-q").focus(); });
+$("#ai-form").addEventListener("submit", (e) => { e.preventDefault(); aiSend($("#ai-q").value); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && (e.ctrlKey || e.metaKey) && S.me && !$("#ai-fab").hidden) { e.preventDefault(); aiOpen($("#ai-pop").hidden); }
 });
 
 // ---------- routing ----------
@@ -303,13 +429,16 @@ function parseHash() {
 }
 const ROUTES = {
   "": viewHome, cases: viewCases, audit: viewAudit, tasks: viewTasks, payments: viewPayments, notifications: viewNotifications,
-  search: viewSearch, reports: viewReports, workflows: viewWorkflows, upload: viewUpload, crm: viewCrm, admin: viewAdmin,
+  assistant: viewAssistant, search: viewSearch, reports: viewReports, workflows: viewWorkflows, upload: viewUpload, crm: viewCrm, admin: viewAdmin,
 };
 async function route() {
   if (!S.me) return;
   markNav();
   const { parts, params } = parseHash();
   S.caseId = parts[0] === "cases" && parts[1] ? parts[1] : null;
+  const onAssistant = parts[0] === "assistant";
+  $("#ai-fab").hidden = onAssistant;
+  if (onAssistant) aiOpen(false);
   const main = clear($("#main"));
   const fn = ROUTES[parts[0] || ""] || viewNotFound;
   main.append(h("p", { class: "muted", text: "Loading..." }));
@@ -1332,3 +1461,55 @@ function renderPreview(out, p) {
 ROUTES.cases = (parts, params) => parts[0] ? viewCase(parts[0]) : viewCases(parts, params);
 
 boot();
+
+
+// ---------- assistant: full page ----------
+async function viewAssistant(parts) {
+  const [convs, info] = await Promise.all([api("/v1/assistant/conversations"), api("/v1/assistant/agents")]);
+  let current = parts[0] || null;
+  const list = h("ul", { class: "conv-list" });
+  const log = h("div", { class: "thread", "aria-live": "polite" });
+  const ta = h("textarea", { id: "as-q", rows: 1, maxlength: 2000, placeholder: "Ask about a case, PO, supplier, payments due or a policy" });
+  const sendBtn = h("button", { class: "send", type: "submit", "aria-label": "Send" });
+  sendBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+  const form = h("form", { class: "composer" }, h("label", { for: "as-q", class: "sr-only", text: "Message the assistant" }), ta, sendBtn);
+  const reset = wireComposer(form, ta);
+  let busy = false;
+
+  async function send(text) {
+    text = (text || "").trim();
+    if (text.length < 2 || busy) return;
+    busy = true; reset(); sendBtn.disabled = true;
+    try {
+      const fresh = !current;
+      current = await exchange(log, current, text);
+      if (fresh) history.replaceState(null, "", `#/assistant/${current}`);
+      AI.conv = current; sessionStorage.setItem("ai-conv", current); AI.loaded = false;  // the popup continues this chat
+      renderList((await api("/v1/assistant/conversations")).items);
+    } finally { busy = false; sendBtn.disabled = false; ta.focus(); }
+  }
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(ta.value); });
+
+  function renderList(items) {
+    clear(list).append(h("li", { class: "new" }, h("a", { class: "btn quiet", href: "#/assistant", text: "+ New conversation" })));
+    for (const c of items) list.append(h("li", { class: c.conversation_id === current ? "on" : "" },
+      h("a", { href: `#/assistant/${c.conversation_id}`, text: c.title, "aria-current": c.conversation_id === current ? "page" : null }),
+      h("div", { class: "small muted", text: fmtDate(c.updated_at) })));
+  }
+
+  if (current) {
+    const c = await api(`/v1/assistant/conversations/${current}`);
+    for (const t of c.turns) log.append(t.role === "user" ? msgUser(t.content) : msgAssistant(t.content, t.data));
+  }
+  if (!log.children.length) log.append(suggestions(send));
+  renderList(convs.items);
+  setTimeout(() => { log.scrollTop = log.scrollHeight; ta.focus(); }, 0);
+
+  const agentsPanel = h("details", { class: "agents-panel" }, h("summary", { text: `Agents and tools · model: ${info.provider} · search: ${info.retriever}${info.embeddings ? " + " + info.embeddings : ""}` }),
+    table(info.agents, [["title", "Agent"], ["kind", "Kind", (a) => human(a.kind)], ["description", "Does"],
+      ["tools", "Tools", (a) => (a.tools || []).join(", ")], ["card_url", "A2A card", (a) => h("a", { href: a.card_url, text: "card" })]]));
+
+  return h("div", {}, head("Assistant"), agentsPanel,
+    h("div", { class: "as-grid" }, h("nav", { class: "as-convs", "aria-label": "Conversations" }, list),
+      h("section", { class: "as-main" }, log, form, h("p", { class: "composer-hint", text: "Enter to send · Shift+Enter for a new line · the assistant reads, it never changes anything" }))));
+}

@@ -56,6 +56,7 @@ class Services:
     erps: dict = field(default_factory=dict)  # tenant_id -> ERP adapter
     limiter: RateLimiter | None = None
     _sdn: tuple | None = None                  # (sha256, Screener)
+    a2a: dict = field(default_factory=dict)   # tenant_id -> external A2A agents (config `a2a_agents`)
 
     def __post_init__(self):
         self.limiter = self.limiter or RateLimiter(self.settings.rate_limit_per_min)
@@ -64,9 +65,10 @@ class Services:
     def from_settings(cls, s: Settings, limiter: RateLimiter | None = None) -> "Services":
         import services.pipeline  # noqa: F401 - registers the workflow event handlers
         load_plugins(s.parser_plugins)
-        svc = cls(s, make_retriever(s.retriever), limiter=limiter)
+        svc = cls(s, make_retriever(s.retriever, s), limiter=limiter)
         for cfg in tenant_configs(s):
             svc.erps[cfg["tenant_id"]] = make_erp(cfg, s)
+            svc.a2a[cfg["tenant_id"]] = list(cfg.get("a2a_agents") or [])
         return svc
 
     def screener(self, conn) -> Screener:

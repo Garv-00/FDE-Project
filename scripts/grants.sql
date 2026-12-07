@@ -13,3 +13,6 @@ revoke all on function resolve_session(text) from public;
 grant execute on function resolve_session(text) to assurance_app;
 revoke all on function claim_events(int, int) from public;
 grant execute on function claim_events(int, int) to assurance_app;
+-- Agents and knowledge layer (0005): embeddings and turns are insert-only; a conversation's title/updated_at change.
+grant select, insert on chunk_embedding, conversation_turn to assurance_app;
+grant select, insert, update on conversation to assurance_app;

@@ -12,7 +12,7 @@ import psycopg
 import uvicorn
 from fastapi import Body, Depends, FastAPI, Path, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pathlib import Path as FsPath
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
@@ -82,6 +82,19 @@ class UserUpdate(BaseModel):
     active: bool | None = None
     password: str | None = Field(default=None, max_length=200)
     department: str | None = Field(default=None, max_length=40)
+
+
+class ConversationRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str | None = Field(default=None, max_length=120)
+
+
+class MessageRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str = Field(min_length=2, max_length=2000)
+
+
+ConvId = Annotated[str, Path(pattern=r"^conv-[0-9a-f]{12}$")]
 
 
 class ChatRequest(BaseModel):
@@ -323,6 +336,62 @@ def create_app(svc: Services | None = None) -> FastAPI:
         """Ask the assistant. It reads only what you may read and cites every answer; it cannot change anything."""
         from agents import chat as chat_agent
         return run(p, "read", "assistant_ask", chat_agent.ask, question=body.question, case_id=body.case_id)
+
+    # ---------------- assistant: orchestrator + specialist agents (A2A at /a2a/...) ----------------
+    from agents import a2a as a2a_svc
+    from agents import orchestrator as orch
+    from agents.llm import make_provider
+
+    a2a_svc.mount(app, svc, rt)
+
+    @app.get("/v1/assistant/agents")
+    def assistant_agents(p: Who) -> dict:
+        """The agents behind the assistant (orchestrator, specialists with their tools, external A2A agents)."""
+        return run(p, "read", "assistant_agents", lambda ctx: {
+            "agents": a2a_svc.card_summaries(svc, ctx.p.tenant_id), "provider": make_provider().name,
+            "retriever": svc.retriever.name, "embeddings": getattr(svc.retriever, "model", None)}, tx=False)
+
+    @app.get("/v1/assistant/conversations")
+    def assistant_conversations(p: Who) -> dict:
+        return run(p, "read", "assistant_conversations", orch.list_conversations)
+
+    @app.post("/v1/assistant/conversations")
+    def assistant_new_conversation(p: Who, body: ConversationRequest) -> dict:
+        return run(p, "read", "assistant_new_conversation", orch.create_conversation, title=body.title)
+
+    @app.get("/v1/assistant/conversations/{conversation_id}")
+    def assistant_conversation(p: Who, conversation_id: ConvId) -> dict:
+        return run(p, "read", "assistant_conversation", orch.get_conversation, conversation_id=conversation_id)
+
+    @app.post("/v1/assistant/conversations/{conversation_id}/messages")
+    def assistant_message(p: Who, conversation_id: ConvId, body: MessageRequest) -> dict:
+        """Ask in a conversation; the reply is stored with its citations, agents and tool calls."""
+        return run(p, "read", "assistant_message", orch.send, conversation_id=conversation_id, text=body.text)
+
+    @app.post("/v1/assistant/conversations/{conversation_id}/stream")
+    def assistant_stream(p: Who, conversation_id: ConvId, body: MessageRequest) -> StreamingResponse:
+        """Same as /messages, as Server-Sent Events: route, agent_start, agent_done, composing, then done (or error)."""
+        import json as _json
+        import queue
+        import threading
+
+        events: "queue.Queue[dict | None]" = queue.Queue()
+
+        def work_() -> None:
+            try:
+                events.put({"type": "done", **run(p, "read", "assistant_message", orch.send, conversation_id=conversation_id,
+                                                   text=body.text, emit=events.put)})
+            except AppError as e:
+                events.put({"type": "error", **e.envelope()})
+            finally:
+                events.put(None)
+
+        threading.Thread(target=work_, daemon=True).start()
+
+        def stream():
+            while (ev := events.get()) is not None:
+                yield f"data: {_json.dumps(ev, default=str)}\n\n"
+        return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
     # ---------------- customer tools ("Add your tool"; admin) ----------------
     from integrations import connectors as conn_svc

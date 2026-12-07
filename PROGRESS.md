@@ -24,6 +24,8 @@ Updated 2026-12-03. Nothing is committed: the user chose "no commits" for this b
 | Ops | `/health`, `/metrics`, JSON logs, migrations with checksums, backup + restore drill, one-command start | `scripts/` |
 | Eval | Accuracy per input type and per workflow class, unsafe-approval count | `src/datagen/eval_inputs.py` |
 | UI | Role dashboards, work and audit queues, case detail (evidence over the page, form review, checks, history, approvals, pre-audit trace), tasks, payments, notifications, search, reports, workflows help, chat with citations, upload, suppliers/CRM, users with second-admin approvals, tool wizard, import preview | `src/api/static/` |
+| Agents (v0.4) | Orchestrator + 4 specialist agents (audit, procurement, payments, knowledge) over one read-only tool registry; default-deny tool policy; A2A endpoints and Agent Cards (official a2a-sdk) and A2A client for external agents; conversations stored per user; streaming Assistant screen; MCP `agent_ask`, `payments_due`, `policy_lookup`. See docs/AGENTS.md | `src/agents/` |
+| Knowledge + freshness | Hybrid search (Postgres full-text + pgvector, RRF), embedding providers (none / Ollama / OpenAI-compatible), superseded contracts hidden; scheduler: embeddings, daily OFAC refresh (opt-in), master-data drop folder -> preview for an admin. Keys: docs/KEYS.md | `src/retrieval/`, `src/jobs.py` |
 | Security review | 14 findings from an adversarial review: 13 fixed (#4 partly: the tool-host allowlist is still global), #12 (lockout abuse, cookie flag on HTTP) documented | `docs/REPORT.md` |
 
 ## Verified
@@ -35,4 +37,4 @@ Updated 2026-12-03. Nothing is committed: the user chose "no commits" for this b
 See `docs/REPORT.md` ("Honest report").
 
 ## Final test run
-`OPENSSL_CONF=config/openssl-local.cnf uv run pytest`: 205 passed, 3 skipped, 0 failed (2026-12-04).
+`OPENSSL_CONF=config/openssl-local.cnf uv run pytest`: 216 passed, 3 skipped, 0 failed (2026-12-07, after the agents build).
