@@ -19,3 +19,6 @@ backups/
 # Ingested files (by tenant + sha256) and the MCP ingest folder
 data/store/
 data/inbox/
+
+# Local speech model (downloaded on first use / at image build)
+data/models/

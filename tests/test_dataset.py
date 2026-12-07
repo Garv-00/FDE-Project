@@ -10,7 +10,7 @@ SNAP = Path("data/reference/wwi_erp_snapshot.json")
 
 @pytest.fixture(scope="module")
 def two_runs(tmp_path_factory):
-    from generate_scenarios import generate
+    from datagen.generate_scenarios import generate
 
     snap = json.loads(SNAP.read_text())
     runs = []
@@ -26,9 +26,9 @@ def test_same_seed_gives_identical_bytes(two_runs):
 
 
 def test_small_scale_run_is_valid(two_runs):
-    from validate_dataset import validate
+    from datagen.validate_dataset import validate
 
-    import validate_dataset
+    from datagen import validate_dataset
 
     root, _ = two_runs[0]
     validate_dataset.MIN_PER_EXCEPTION = 2  # scale 0.25 has 3 per type

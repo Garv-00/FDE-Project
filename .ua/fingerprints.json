@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "5697fdaa02f8cc87168ebf77d3f7a397542c5df3",
-  "generatedAt": "2026-12-03T14:00:51.122Z",
+  "gitCommitHash": "82f82345647ab1c4318e62915103693bc8850ea0",
+  "generatedAt": "2026-12-03T16:46:11.267Z",
   "files": {
     ".dockerignore": {
       "filePath": ".dockerignore",
@@ -55,17 +55,17 @@
     },
     "README.md": {
       "filePath": "README.md",
-      "contentHash": "8080fef80b099e35065b4cf047689709dfba4bc5cdef06cbc3b90f5747f5a30d",
+      "contentHash": "fdbc3ce0caf77a73c7f14247c8cfa69699f838bb09d85fbeeb810729568a058d",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 198,
+      "totalLines": 209,
       "hasStructuralAnalysis": false
     },
     "compose.yaml": {
       "filePath": "compose.yaml",
-      "contentHash": "5942df85f7bae8fecb216c1914ca9ba26b12b3b92cd1395d83b7f3a3c928fa4a",
+      "contentHash": "3e27efe4799564df9f6cd3d73b287cb145b36724d72ff8bf71cb232ede8b771d",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -135,7 +135,7 @@
     },
     "data/reference/manifest.yaml": {
       "filePath": "data/reference/manifest.yaml",
-      "contentHash": "03d3b7bf9353ba079280b2af192ecce6d1864dc817ff92fe9a66d2db1c23d504",
+      "contentHash": "10a544d6be594944ffcae2e04196cc59fb3ecd6868ed33e6baba1afeb98207b9",
       "functions": [],
       "classes": [],
       "imports": [],
@@ -175,12 +175,12 @@
     },
     "docs/PLAN.md": {
       "filePath": "docs/PLAN.md",
-      "contentHash": "0a3fc0047d8e1594180442245b916adb11edd9d567e9c8b1841f98aa30fba327",
+      "contentHash": "08a496ab378762572304d40ebe2f9c4158a054962a322c2908c5bd5fa7356461",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 108,
+      "totalLines": 130,
       "hasStructuralAnalysis": false
     },
     "docs/competitor_teardown.md": {
@@ -263,138 +263,6 @@
       "totalLines": 18,
       "hasStructuralAnalysis": false
     },
-    "src/ap_oracle.py": {
-      "filePath": "src/ap_oracle.py",
-      "contentHash": "4bdb5b7e582f28521852521a801c4d1fd9698477c8b4d9a13d7d1fcda2631ccc",
-      "functions": [
-        {
-          "name": "money",
-          "params": [
-            "x"
-          ],
-          "returnType": "Decimal",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "norm_name",
-          "params": [
-            "s"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "digits",
-          "params": [
-            "s"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "recompute",
-          "params": [
-            "inv"
-          ],
-          "returnType": "dict",
-          "exported": true,
-          "lineCount": 11
-        },
-        {
-          "name": "expected_codes",
-          "params": [
-            "inv",
-            "ctx",
-            "history"
-          ],
-          "returnType": "dict[str, dict]",
-          "exported": true,
-          "lineCount": 68
-        },
-        {
-          "name": "decide",
-          "params": [
-            "codes"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 4
-        }
-      ],
-      "classes": [
-        {
-          "name": "Screener",
-          "methods": [
-            "__init__",
-            "best",
-            "screen"
-          ],
-          "properties": [],
-          "exported": true,
-          "lineCount": 29
-        },
-        {
-          "name": "Context",
-          "methods": [],
-          "properties": [
-            "vendors",
-            "contracts",
-            "pos",
-            "screener"
-          ],
-          "exported": true,
-          "lineCount": 5
-        }
-      ],
-      "imports": [
-        {
-          "source": "re",
-          "specifiers": [
-            "re"
-          ]
-        },
-        {
-          "source": "dataclasses",
-          "specifiers": [
-            "dataclass"
-          ]
-        },
-        {
-          "source": "datetime",
-          "specifiers": [
-            "date"
-          ]
-        },
-        {
-          "source": "decimal",
-          "specifiers": [
-            "ROUND_HALF_UP",
-            "Decimal"
-          ]
-        },
-        {
-          "source": "difflib",
-          "specifiers": [
-            "SequenceMatcher"
-          ]
-        }
-      ],
-      "exports": [
-        "money",
-        "norm_name",
-        "digits",
-        "recompute",
-        "Screener",
-        "Context",
-        "expected_codes",
-        "decide"
-      ],
-      "totalLines": 159,
-      "hasStructuralAnalysis": true
-    },
     "src/api/__init__.py": {
       "filePath": "src/api/__init__.py",
       "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -407,7 +275,7 @@
     },
     "src/api/app.py": {
       "filePath": "src/api/app.py",
-      "contentHash": "5e818a94786480651a9c2b9a7cf4f73da84717884b88b1c32e5e071176c1afd1",
+      "contentHash": "bab5d89e217433230ffbe50b262922f890ed11b3ca91843ee9e2487e635992b5",
       "functions": [
         {
           "name": "create_app",
@@ -416,7 +284,7 @@
           ],
           "returnType": "FastAPI",
           "exported": true,
-          "lineCount": 138
+          "lineCount": 150
         },
         {
           "name": "main",
@@ -495,8 +363,15 @@
         {
           "source": "fastapi.responses",
           "specifiers": [
+            "FileResponse",
             "JSONResponse",
             "Response"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
           ]
         },
         {
@@ -576,7 +451,7 @@
         "create_app",
         "main"
       ],
-      "totalLines": 195,
+      "totalLines": 208,
       "hasStructuralAnalysis": true
     },
     "src/core/__init__.py": {
@@ -1228,90 +1103,6 @@
       "totalLines": 182,
       "hasStructuralAnalysis": true
     },
-    "src/generate_scenarios.py": {
-      "filePath": "src/generate_scenarios.py",
-      "contentHash": "dd284205802ddefe2602dcfb9de82b9bf949fd525702c766e4cac2267a4affc1",
-      "functions": [
-        {
-          "name": "_s",
-          "params": [
-            "v"
-          ],
-          "exported": true,
-          "lineCount": 3
-        },
-        {
-          "name": "load_wwi_snapshot",
-          "params": [
-            "settings"
-          ],
-          "returnType": "dict",
-          "exported": true,
-          "lineCount": 75
-        },
-        {
-          "name": "generate",
-          "params": [
-            "snap",
-            "out",
-            "eval_dir",
-            "seed",
-            "scale"
-          ],
-          "returnType": "dict",
-          "exported": true,
-          "lineCount": 51
-        },
-        {
-          "name": "main",
-          "params": [],
-          "returnType": "None",
-          "exported": true,
-          "lineCount": 19
-        }
-      ],
-      "classes": [],
-      "imports": [
-        {
-          "source": "json",
-          "specifiers": [
-            "json"
-          ]
-        },
-        {
-          "source": "collections",
-          "specifiers": [
-            "defaultdict"
-          ]
-        },
-        {
-          "source": "pathlib",
-          "specifiers": [
-            "Path"
-          ]
-        },
-        {
-          "source": "pymssql",
-          "specifiers": [
-            "pymssql"
-          ]
-        },
-        {
-          "source": "settings",
-          "specifiers": [
-            "Settings"
-          ]
-        }
-      ],
-      "exports": [
-        "_s",
-        "load_wwi_snapshot",
-        "generate",
-        "main"
-      ],
-      "totalLines": 202,
-      "hasStructuralAnalysis": true
-    },
     "src/ingest/__init__.py": {
       "filePath": "src/ingest/__init__.py",
       "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1744,7 +1535,7 @@
     },
     "src/load_samples.py": {
       "filePath": "src/load_samples.py",
-      "contentHash": "3423fe44d4b45c47e094efa456351c3318c7c36719b5c3de1c5e42bd93e19680",
+      "contentHash": "fd00e9a92948c302d48678582ae2d609699bb523d0fe1ae5658204aca09eddba",
       "functions": [
         {
           "name": "_utc",
@@ -2206,133 +1997,6 @@
       "totalLines": 136,
       "hasStructuralAnalysis": true
     },
-    "src/plan_dataset.py": {
-      "filePath": "src/plan_dataset.py",
-      "contentHash": "13bd88a02c40b7132f7fef6fa6c5279e9029ffecf30fc6e3904b732b1955f7e8",
-      "functions": [
-        {
-          "name": "_slug",
-          "params": [
-            "name"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "_initials",
-          "params": [
-            "name"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "_months",
-          "params": [
-            "start",
-            "end"
-          ],
-          "exported": true,
-          "lineCount": 5
-        }
-      ],
-      "classes": [
-        {
-          "name": "Planner",
-          "methods": [
-            "__init__",
-            "n",
-            "_vendor",
-            "build_master",
-            "_lookalike",
-            "_contract",
-            "_service_contract",
-            "_received",
-            "_goods_invoice",
-            "_service_invoice",
-            "_add",
-            "build_invoices",
-            "label",
-            "build_others",
-            "assign_sources",
-            "split",
-            "golden_qa",
-            "run"
-          ],
-          "properties": [],
-          "exported": true,
-          "lineCount": 393
-        }
-      ],
-      "imports": [
-        {
-          "source": "copy",
-          "specifiers": [
-            "copy"
-          ]
-        },
-        {
-          "source": "random",
-          "specifiers": [
-            "random"
-          ]
-        },
-        {
-          "source": "re",
-          "specifiers": [
-            "re"
-          ]
-        },
-        {
-          "source": "collections",
-          "specifiers": [
-            "Counter",
-            "defaultdict"
-          ]
-        },
-        {
-          "source": "datetime",
-          "specifiers": [
-            "date",
-            "datetime",
-            "timedelta"
-          ]
-        },
-        {
-          "source": "decimal",
-          "specifiers": [
-            "Decimal"
-          ]
-        },
-        {
-          "source": "pathlib",
-          "specifiers": [
-            "Path"
-          ]
-        },
-        {
-          "source": "ap_oracle",
-          "specifiers": [
-            "Context",
-            "Screener",
-            "decide",
-            "expected_codes",
-            "money",
-            "recompute"
-          ]
-        }
-      ],
-      "exports": [
-        "_slug",
-        "_initials",
-        "_months",
-        "Planner"
-      ],
-      "totalLines": 473,
-      "hasStructuralAnalysis": true
-    },
     "src/reference/__init__.py": {
       "filePath": "src/reference/__init__.py",
       "contentHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -2531,186 +2195,6 @@
         "load_sdn_entities"
       ],
       "totalLines": 13,
-      "hasStructuralAnalysis": true
-    },
-    "src/render_documents.py": {
-      "filePath": "src/render_documents.py",
-      "contentHash": "166045ef38eadf53ec8443cfe8d7b496f0e0070fcbba8085c3b3fe1a7f31607a",
-      "functions": [
-        {
-          "name": "_canvas",
-          "params": [
-            "buf"
-          ],
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "_text",
-          "params": [
-            "c",
-            "x",
-            "y",
-            "s",
-            "size",
-            "font",
-            "grey"
-          ],
-          "exported": true,
-          "lineCount": 5
-        },
-        {
-          "name": "_para",
-          "params": [
-            "c",
-            "x",
-            "y",
-            "s",
-            "width",
-            "size",
-            "leading"
-          ],
-          "exported": true,
-          "lineCount": 5
-        },
-        {
-          "name": "_footer",
-          "params": [
-            "c",
-            "page",
-            "label"
-          ],
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "contract_pdf",
-          "params": [
-            "con",
-            "v",
-            "buyer"
-          ],
-          "returnType": "bytes",
-          "exported": true,
-          "lineCount": 75
-        },
-        {
-          "name": "commercial_pdf",
-          "params": [
-            "doc",
-            "v",
-            "buyer",
-            "title"
-          ],
-          "returnType": "bytes",
-          "exported": true,
-          "lineCount": 88
-        },
-        {
-          "name": "scan",
-          "params": [
-            "pdf_bytes",
-            "seed",
-            "as_pdf"
-          ],
-          "returnType": "bytes",
-          "exported": true,
-          "lineCount": 19
-        },
-        {
-          "name": "render_all",
-          "params": [
-            "plan",
-            "root"
-          ],
-          "returnType": "list[Path]",
-          "exported": true,
-          "lineCount": 34
-        }
-      ],
-      "classes": [],
-      "imports": [
-        {
-          "source": "io",
-          "specifiers": [
-            "io"
-          ]
-        },
-        {
-          "source": "random",
-          "specifiers": [
-            "random"
-          ]
-        },
-        {
-          "source": "time",
-          "specifiers": [
-            "time"
-          ]
-        },
-        {
-          "source": "datetime",
-          "specifiers": [
-            "date",
-            "timedelta"
-          ]
-        },
-        {
-          "source": "pathlib",
-          "specifiers": [
-            "Path"
-          ]
-        },
-        {
-          "source": "pypdfium2",
-          "specifiers": [
-            "pdfium"
-          ]
-        },
-        {
-          "source": "PIL",
-          "specifiers": [
-            "Image",
-            "ImageFilter"
-          ]
-        },
-        {
-          "source": "reportlab.lib.pagesizes",
-          "specifiers": [
-            "letter"
-          ]
-        },
-        {
-          "source": "reportlab.lib.utils",
-          "specifiers": [
-            "simpleSplit"
-          ]
-        },
-        {
-          "source": "reportlab.pdfgen",
-          "specifiers": [
-            "canvas"
-          ]
-        },
-        {
-          "source": "plan_dataset",
-          "specifiers": [
-            "INVOICE_LINES_PAGE1",
-            "ROWS_PER_PAGE"
-          ]
-        }
-      ],
-      "exports": [
-        "_canvas",
-        "_text",
-        "_para",
-        "_footer",
-        "contract_pdf",
-        "commercial_pdf",
-        "scan",
-        "render_all"
-      ],
-      "totalLines": 271,
       "hasStructuralAnalysis": true
     },
     "src/retrieval/__init__.py": {
@@ -3848,100 +3332,9 @@
       "totalLines": 55,
       "hasStructuralAnalysis": true
     },
-    "src/validate_dataset.py": {
-      "filePath": "src/validate_dataset.py",
-      "contentHash": "7deadaa1f7a225cc9a541a6ca460e6e037bf94e1b67c5aff14ab77bb422586eb",
-      "functions": [
-        {
-          "name": "_ws",
-          "params": [
-            "s"
-          ],
-          "returnType": "str",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "_pdf_pages",
-          "params": [
-            "path"
-          ],
-          "returnType": "list[str]",
-          "exported": true,
-          "lineCount": 2
-        },
-        {
-          "name": "_check",
-          "params": [
-            "cond",
-            "msg"
-          ],
-          "exported": true,
-          "lineCount": 3
-        },
-        {
-          "name": "validate",
-          "params": [
-            "out",
-            "eval_dir"
-          ],
-          "returnType": "dict",
-          "exported": true,
-          "lineCount": 59
-        }
-      ],
-      "classes": [],
-      "imports": [
-        {
-          "source": "hashlib",
-          "specifiers": [
-            "hashlib"
-          ]
-        },
-        {
-          "source": "json",
-          "specifiers": [
-            "json"
-          ]
-        },
-        {
-          "source": "collections",
-          "specifiers": [
-            "Counter",
-            "defaultdict"
-          ]
-        },
-        {
-          "source": "pathlib",
-          "specifiers": [
-            "Path"
-          ]
-        },
-        {
-          "source": "pypdfium2",
-          "specifiers": [
-            "pdfium"
-          ]
-        },
-        {
-          "source": "plan_dataset",
-          "specifiers": [
-            "INTENDED"
-          ]
-        }
-      ],
-      "exports": [
-        "_ws",
-        "_pdf_pages",
-        "_check",
-        "validate"
-      ],
-      "totalLines": 92,
-      "hasStructuralAnalysis": true
-    },
     "tests/conftest.py": {
       "filePath": "tests/conftest.py",
-      "contentHash": "99dce0cbd9c8d0af92155dcffbeca68d1fdd2e02b4ae7003dfee22ba171e7f77",
+      "contentHash": "812f5bad9a6b133ab8e6652681ced7880c60eb61d2e2289a6bc61f3de30e2bb0",
       "functions": [
         {
           "name": "doc_id",
@@ -4074,7 +3467,7 @@
     },
     "tests/test_ap_oracle.py": {
       "filePath": "tests/test_ap_oracle.py",
-      "contentHash": "d9e0e321e91b04bd035483e352981266276a175eb5d44868b01ae436be42bd5c",
+      "contentHash": "326255e4cfea28a431145f60e723adf8ebd5b4d9b6360f1dd0e472d8ad668514",
       "functions": [
         {
           "name": "ctx",
@@ -4224,7 +3617,7 @@
           ]
         },
         {
-          "source": "ap_oracle",
+          "source": "datagen.ap_oracle",
           "specifiers": [
             "Context",
             "Screener",
@@ -4257,7 +3650,7 @@
     },
     "tests/test_api.py": {
       "filePath": "tests/test_api.py",
-      "contentHash": "e14c3d0117413782723d1a26805c90c306bcb7fc82a31558134053d7da7ba900",
+      "contentHash": "8ffdeac675404b25343a10dad5a9ed3600edb2b4df34fe4cb30de9c4546b6611",
       "functions": [
         {
           "name": "api",
@@ -4285,6 +3678,14 @@
           ],
           "exported": true,
           "lineCount": 5
+        },
+        {
+          "name": "test_ui_page_is_served_without_tenant_data",
+          "params": [
+            "api"
+          ],
+          "exported": true,
+          "lineCount": 7
         },
         {
           "name": "test_v1_requires_a_valid_bearer_token",
@@ -4380,6 +3781,7 @@
         "api",
         "first",
         "test_health_needs_no_token_and_reports_readiness",
+        "test_ui_page_is_served_without_tenant_data",
         "test_v1_requires_a_valid_bearer_token",
         "test_upload_is_idempotent_and_refuses_non_pdf",
         "test_upload_needs_write_scope",
@@ -4389,18 +3791,30 @@
         "test_unknown_body_fields_are_rejected",
         "test_document_ids_are_content_hashes"
       ],
-      "totalLines": 124,
+      "totalLines": 133,
       "hasStructuralAnalysis": true
     },
     "tests/test_boundaries.py": {
       "filePath": "tests/test_boundaries.py",
-      "contentHash": "be31e9a1e0eebbe4b1b86684a1f4a7f14ac8a6f5f9e8562e48e12242600d546e",
+      "contentHash": "18f221190343df1f1d559b55e26242e335d5b1f6142741b7114b69b7114c963a",
       "functions": [
         {
           "name": "test_product_code_never_reads_eval_data",
           "params": [],
           "exported": true,
           "lineCount": 9
+        },
+        {
+          "name": "test_every_module_is_classified_as_product_or_datagen",
+          "params": [],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "test_product_code_never_imports_the_data_generator",
+          "params": [],
+          "exported": true,
+          "lineCount": 12
         }
       ],
       "classes": [],
@@ -4413,14 +3827,16 @@
         }
       ],
       "exports": [
-        "test_product_code_never_reads_eval_data"
+        "test_product_code_never_reads_eval_data",
+        "test_every_module_is_classified_as_product_or_datagen",
+        "test_product_code_never_imports_the_data_generator"
       ],
-      "totalLines": 19,
+      "totalLines": 39,
       "hasStructuralAnalysis": true
     },
     "tests/test_dataset.py": {
       "filePath": "tests/test_dataset.py",
-      "contentHash": "14d2c6e8b733ccee0e6e04dc775c9ca3b8ee085346f9f5e19dba50ab1c679ce7",
+      "contentHash": "f0714bc16fe7dbb898ec25d0bcefcf321fc03683ecedd503f32deb40025d4463",
       "functions": [
         {
           "name": "two_runs",
@@ -4664,7 +4080,7 @@
     },
     "tests/test_engine_properties.py": {
       "filePath": "tests/test_engine_properties.py",
-      "contentHash": "ed2e761ff507507a8c259221aa8a079901a76173ce5429b0e85d0bf99d5244d5",
+      "contentHash": "60ac33ad4454d947f9372ed9bdeeb45087e3a0b3ecd05e2def2147c50e9bc208",
       "functions": [
         {
           "name": "cases",
@@ -4791,7 +4207,7 @@
           ]
         },
         {
-          "source": "ap_oracle",
+          "source": "datagen",
           "specifiers": [
             "ap_oracle"
           ]
@@ -5109,7 +4525,7 @@
     },
     "tests/test_ingest.py": {
       "filePath": "tests/test_ingest.py",
-      "contentHash": "04d6b7d82569f3c779ccd9128a31330b32f4b19cb721b228a25d3cf504c24c1d",
+      "contentHash": "bbf6f5e5262eda9d6f6e9b75a70c4a4badb5cfbd94f2775c4eedf9ee78a51abe",
       "functions": [
         {
           "name": "pdf",
@@ -5775,7 +5191,7 @@
     },
     "tests/test_wwi_snapshot.py": {
       "filePath": "tests/test_wwi_snapshot.py",
-      "contentHash": "58549e6f6c4806e78f10f34fab9fb5a683edbd8430f89617a9c0acd1e2111ada",
+      "contentHash": "7d271a2d2a16e893bfc1cc65339063d7aa2e8eaf7e439ae7b85824bc32471edc",
       "functions": [
         {
           "name": "snap",
@@ -5829,7 +5245,7 @@
           ]
         },
         {
-          "source": "generate_scenarios",
+          "source": "datagen.generate_scenarios",
           "specifiers": [
             "load_wwi_snapshot"
           ]
@@ -5848,6 +5264,650 @@
         "test_money_is_exact_strings"
       ],
       "totalLines": 40,
+      "hasStructuralAnalysis": true
+    },
+    "docs/DISCOVERY.md": {
+      "filePath": "docs/DISCOVERY.md",
+      "contentHash": "7c2d6b831a6dc8b0eb12664641d61e17f9835dd9f5d28ed3f9fb7b125ec0c218",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 95,
+      "hasStructuralAnalysis": false
+    },
+    "src/api/static/index.html": {
+      "filePath": "src/api/static/index.html",
+      "contentHash": "60f9e7c4180bdaac53ea73d9b8f61c392a802e8eaab8af35de6e4be94ce9db9f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 244,
+      "hasStructuralAnalysis": false
+    },
+    "src/datagen/__init__.py": {
+      "filePath": "src/datagen/__init__.py",
+      "contentHash": "4ab49edd30ef5df236c62025bb82425af68e6244cdec8ade205851e1afc18079",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": true
+    },
+    "src/datagen/ap_oracle.py": {
+      "filePath": "src/datagen/ap_oracle.py",
+      "contentHash": "4bdb5b7e582f28521852521a801c4d1fd9698477c8b4d9a13d7d1fcda2631ccc",
+      "functions": [
+        {
+          "name": "money",
+          "params": [
+            "x"
+          ],
+          "returnType": "Decimal",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "norm_name",
+          "params": [
+            "s"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "digits",
+          "params": [
+            "s"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "recompute",
+          "params": [
+            "inv"
+          ],
+          "returnType": "dict",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "expected_codes",
+          "params": [
+            "inv",
+            "ctx",
+            "history"
+          ],
+          "returnType": "dict[str, dict]",
+          "exported": true,
+          "lineCount": 68
+        },
+        {
+          "name": "decide",
+          "params": [
+            "codes"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 4
+        }
+      ],
+      "classes": [
+        {
+          "name": "Screener",
+          "methods": [
+            "__init__",
+            "best",
+            "screen"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 29
+        },
+        {
+          "name": "Context",
+          "methods": [],
+          "properties": [
+            "vendors",
+            "contracts",
+            "pos",
+            "screener"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass"
+          ]
+        },
+        {
+          "source": "datetime",
+          "specifiers": [
+            "date"
+          ]
+        },
+        {
+          "source": "decimal",
+          "specifiers": [
+            "ROUND_HALF_UP",
+            "Decimal"
+          ]
+        },
+        {
+          "source": "difflib",
+          "specifiers": [
+            "SequenceMatcher"
+          ]
+        }
+      ],
+      "exports": [
+        "money",
+        "norm_name",
+        "digits",
+        "recompute",
+        "Screener",
+        "Context",
+        "expected_codes",
+        "decide"
+      ],
+      "totalLines": 159,
+      "hasStructuralAnalysis": true
+    },
+    "src/datagen/generate_scenarios.py": {
+      "filePath": "src/datagen/generate_scenarios.py",
+      "contentHash": "8a0cca0b5951c0163818dc76857b788ccfd44513f0fa28e9a3cf2ff224a0093e",
+      "functions": [
+        {
+          "name": "_s",
+          "params": [
+            "v"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "load_wwi_snapshot",
+          "params": [
+            "settings"
+          ],
+          "returnType": "dict",
+          "exported": true,
+          "lineCount": 75
+        },
+        {
+          "name": "generate",
+          "params": [
+            "snap",
+            "out",
+            "eval_dir",
+            "seed",
+            "scale"
+          ],
+          "returnType": "dict",
+          "exported": true,
+          "lineCount": 51
+        },
+        {
+          "name": "main",
+          "params": [],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 19
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "json",
+          "specifiers": [
+            "json"
+          ]
+        },
+        {
+          "source": "collections",
+          "specifiers": [
+            "defaultdict"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pymssql",
+          "specifiers": [
+            "pymssql"
+          ]
+        },
+        {
+          "source": "settings",
+          "specifiers": [
+            "Settings"
+          ]
+        }
+      ],
+      "exports": [
+        "_s",
+        "load_wwi_snapshot",
+        "generate",
+        "main"
+      ],
+      "totalLines": 202,
+      "hasStructuralAnalysis": true
+    },
+    "src/datagen/plan_dataset.py": {
+      "filePath": "src/datagen/plan_dataset.py",
+      "contentHash": "1ac6c2b526d378147f83f86f3248f8aa88528f397c6aeda961d392c1e52a7a05",
+      "functions": [
+        {
+          "name": "_slug",
+          "params": [
+            "name"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_initials",
+          "params": [
+            "name"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_months",
+          "params": [
+            "start",
+            "end"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "classes": [
+        {
+          "name": "Planner",
+          "methods": [
+            "__init__",
+            "n",
+            "_vendor",
+            "build_master",
+            "_lookalike",
+            "_contract",
+            "_service_contract",
+            "_received",
+            "_goods_invoice",
+            "_service_invoice",
+            "_add",
+            "build_invoices",
+            "label",
+            "build_others",
+            "assign_sources",
+            "split",
+            "golden_qa",
+            "run"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 393
+        }
+      ],
+      "imports": [
+        {
+          "source": "copy",
+          "specifiers": [
+            "copy"
+          ]
+        },
+        {
+          "source": "random",
+          "specifiers": [
+            "random"
+          ]
+        },
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "collections",
+          "specifiers": [
+            "Counter",
+            "defaultdict"
+          ]
+        },
+        {
+          "source": "datetime",
+          "specifiers": [
+            "date",
+            "datetime",
+            "timedelta"
+          ]
+        },
+        {
+          "source": "decimal",
+          "specifiers": [
+            "Decimal"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "datagen.ap_oracle",
+          "specifiers": [
+            "Context",
+            "Screener",
+            "decide",
+            "expected_codes",
+            "money",
+            "recompute"
+          ]
+        }
+      ],
+      "exports": [
+        "_slug",
+        "_initials",
+        "_months",
+        "Planner"
+      ],
+      "totalLines": 473,
+      "hasStructuralAnalysis": true
+    },
+    "src/datagen/render_documents.py": {
+      "filePath": "src/datagen/render_documents.py",
+      "contentHash": "4e784a70989fc50d8539882a86dfa44b455b37f49386327efb7fcf27880d8bed",
+      "functions": [
+        {
+          "name": "_canvas",
+          "params": [
+            "buf"
+          ],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_text",
+          "params": [
+            "c",
+            "x",
+            "y",
+            "s",
+            "size",
+            "font",
+            "grey"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "_para",
+          "params": [
+            "c",
+            "x",
+            "y",
+            "s",
+            "width",
+            "size",
+            "leading"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "_footer",
+          "params": [
+            "c",
+            "page",
+            "label"
+          ],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "contract_pdf",
+          "params": [
+            "con",
+            "v",
+            "buyer"
+          ],
+          "returnType": "bytes",
+          "exported": true,
+          "lineCount": 75
+        },
+        {
+          "name": "commercial_pdf",
+          "params": [
+            "doc",
+            "v",
+            "buyer",
+            "title"
+          ],
+          "returnType": "bytes",
+          "exported": true,
+          "lineCount": 88
+        },
+        {
+          "name": "scan",
+          "params": [
+            "pdf_bytes",
+            "seed",
+            "as_pdf"
+          ],
+          "returnType": "bytes",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "render_all",
+          "params": [
+            "plan",
+            "root"
+          ],
+          "returnType": "list[Path]",
+          "exported": true,
+          "lineCount": 34
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "io",
+          "specifiers": [
+            "io"
+          ]
+        },
+        {
+          "source": "random",
+          "specifiers": [
+            "random"
+          ]
+        },
+        {
+          "source": "time",
+          "specifiers": [
+            "time"
+          ]
+        },
+        {
+          "source": "datetime",
+          "specifiers": [
+            "date",
+            "timedelta"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pypdfium2",
+          "specifiers": [
+            "pdfium"
+          ]
+        },
+        {
+          "source": "PIL",
+          "specifiers": [
+            "Image",
+            "ImageFilter"
+          ]
+        },
+        {
+          "source": "reportlab.lib.pagesizes",
+          "specifiers": [
+            "letter"
+          ]
+        },
+        {
+          "source": "reportlab.lib.utils",
+          "specifiers": [
+            "simpleSplit"
+          ]
+        },
+        {
+          "source": "reportlab.pdfgen",
+          "specifiers": [
+            "canvas"
+          ]
+        },
+        {
+          "source": "datagen.plan_dataset",
+          "specifiers": [
+            "INVOICE_LINES_PAGE1",
+            "ROWS_PER_PAGE"
+          ]
+        }
+      ],
+      "exports": [
+        "_canvas",
+        "_text",
+        "_para",
+        "_footer",
+        "contract_pdf",
+        "commercial_pdf",
+        "scan",
+        "render_all"
+      ],
+      "totalLines": 271,
+      "hasStructuralAnalysis": true
+    },
+    "src/datagen/validate_dataset.py": {
+      "filePath": "src/datagen/validate_dataset.py",
+      "contentHash": "0613d85cd85a5103964e32353189608c0ce130513c333d7f6d2b5910c739ab5b",
+      "functions": [
+        {
+          "name": "_ws",
+          "params": [
+            "s"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_pdf_pages",
+          "params": [
+            "path"
+          ],
+          "returnType": "list[str]",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_check",
+          "params": [
+            "cond",
+            "msg"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "validate",
+          "params": [
+            "out",
+            "eval_dir"
+          ],
+          "returnType": "dict",
+          "exported": true,
+          "lineCount": 59
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "hashlib",
+          "specifiers": [
+            "hashlib"
+          ]
+        },
+        {
+          "source": "json",
+          "specifiers": [
+            "json"
+          ]
+        },
+        {
+          "source": "collections",
+          "specifiers": [
+            "Counter",
+            "defaultdict"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "pypdfium2",
+          "specifiers": [
+            "pdfium"
+          ]
+        },
+        {
+          "source": "datagen.plan_dataset",
+          "specifiers": [
+            "INTENDED"
+          ]
+        }
+      ],
+      "exports": [
+        "_ws",
+        "_pdf_pages",
+        "_check",
+        "validate"
+      ],
+      "totalLines": 92,
       "hasStructuralAnalysis": true
     }
   }

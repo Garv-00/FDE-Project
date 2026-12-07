@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 
-from ap_oracle import Context, Screener, decide, expected_codes, money, recompute
+from datagen.ap_oracle import Context, Screener, decide, expected_codes, money, recompute
 
 BASE = 12  # scenarios per exception type at scale 1 (PLAN §4.3: 10-15)
 ROWS_PER_PAGE = 30  # contract Appendix A rows per page (render_documents uses the same)

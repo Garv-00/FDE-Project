@@ -60,7 +60,7 @@ async def test_tool_schemas_match_snapshot(env):
     if os.getenv("UPDATE_SNAPSHOTS"):
         SNAPSHOT.write_text(json.dumps(tools, indent=1, sort_keys=True))
     assert tools == json.loads(SNAPSHOT.read_text()), "tool contract changed: UPDATE_SNAPSHOTS=1 for a reviewed, additive change"
-    assert all(t["annotations"]["readOnlyHint"] for k, t in tools.items() if k != "document_ingest")
+    assert all(t["annotations"]["readOnlyHint"] for k, t in tools.items() if k not in ("document_ingest", "case_action"))
     assert not tools["document_ingest"]["annotations"]["readOnlyHint"] and tools["document_ingest"]["annotations"]["idempotentHint"]
     assert not any("tenant" in json.dumps(t["input"]) for t in tools.values()), "tenant must never be an argument"
 

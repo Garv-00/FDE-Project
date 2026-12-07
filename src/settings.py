@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     tenants_dir: str = "config/tenants"
 
     # Ingestion pipeline.
-    parser_plugins: list[str] = ["parsers.pdf"]  # a new format = a new module listed here
+    parser_plugins: list[str] = ["parsers.pdf", "parsers.image", "parsers.audio", "parsers.tabular", "parsers.text"]
     retriever: str = "keyword"
     store_root: str = "data/store"      # original files, by tenant and sha256
     cache_dir: str = "data/cache/parse"  # parsed documents (OCR is slow), by sha256 + parser version
@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     max_pages: int = 50
     ocr_timeout_s: float = 120          # per document, all scanned pages together
     rate_limit_per_min: int = 60
+    cookie_secure: bool = False         # set true behind HTTPS; localhost runs plain HTTP
+    demo_password: SecretStr | None = None  # demo users' password (set by scripts/start.sh); no demo users when unset
+    app_secret_key: SecretStr | None = None  # encrypts customer-tool secrets (Fernet key); tools with secrets need it
+    connector_allowed_hosts: list[str] = ["127.0.0.1", "localhost", "crm-standin", "supplier-tool"]
 
     @property
     def postgres_dsn(self) -> str:

@@ -1,24 +1,37 @@
-# Invoice & Contract Assurance
+# Invoice, Procurement and Audit Automation
 
-Checks supplier invoices before they are paid. PDFs (native or scanned) go in; out come extracted fields with
-page-level provenance, a decision (`ready_to_pay` / `hold` / `reject`) with reasons and evidence, and searchable
-passages that always cite **file name and page**. The same service layer is exposed two ways:
+Takes in supplier paperwork in any common form (PDF, scans and photos, spreadsheets, CSV, text, voice notes), opens a
+case for each item, works out what it is (payment request, return, purchase order, stuck stock, error report, hazard,
+other), routes it to the right team with a due date, checks it against purchase orders, deliveries, contracts and
+earlier invoices, fills the company form, writes a pre-audit summary, and puts it in front of a human auditor.
+Approved invoices join a payment queue; a person releases each payment. The system never moves money.
 
-- an **HTTP API** (FastAPI) on `http://127.0.0.1:8000`, and
-- an **MCP server** (streamable HTTP on `http://127.0.0.1:8765/mcp`, or stdio) for AI agents.
+Every decision shows its evidence with the file and page or row it came from. Code decides money (exact decimals);
+AI helps summarise and answer questions, with citations, and can never sign anything off.
 
-Code decides money. No LLM writes answers or decisions here; agents call the tools and read the evidence.
+The same service layer is reachable three ways: the browser UI and HTTP API on `http://127.0.0.1:8000`, and an MCP
+server for AI agents on `http://127.0.0.1:8765/mcp` (or stdio).
 
 ## Run (one command)
 
 ```bash
-cp .env.example .env          # then set POSTGRES_PASSWORD and APP_DB_PASSWORD
-docker compose up --build
+./scripts/start.sh
 ```
 
-This starts Postgres, runs a one-shot `init` (schema, reference data, sample PDFs generated if missing and
-ingested; safe to re-run, nothing is duplicated), then the API and the MCP server. Everything binds to 127.0.0.1.
-The first ingest of the 100 scanned samples runs OCR and takes several minutes; later runs use the parse cache.
+It creates `.env` with random secrets if missing, then builds and starts Postgres, a one-shot `init` (migrations,
+reference data, demo documents in every format, demo users), the API, the workflow worker, the MCP server, a local
+CRM stand-in and an example customer tool. Everything binds to 127.0.0.1. The first start runs OCR and
+speech-to-text over the demo set and takes several minutes.
+
+Open **http://127.0.0.1:8000/**, choose company `wwi` or `nwt`, and sign in as `clerk`, `auditor`, `payments`,
+`manager`, `admin`, `warehouse`, `procurement`, `safety` or `finops`. The demo password is printed by the script
+(it is `DEMO_PASSWORD` in `.env`).
+
+Guides: [user](docs/USER_GUIDE.md) · [admin](docs/ADMIN_GUIDE.md) · [integration](docs/INTEGRATION_GUIDE.md) ·
+[architecture and data flow](docs/ARCHITECTURE.md) · [demo script](docs/DEMO_SCRIPT.md) ·
+[honest report](docs/REPORT.md) · [the code in plain language](docs/CODEBASE_EXPLAINED.md).
+
+The sections below describe the original invoice-assurance core, which the platform builds on.
 
 Get a token (tokens are stored hashed; the plaintext is printed once):
 
@@ -41,7 +54,7 @@ Needs Python 3.12 and [uv](https://docs.astral.sh/uv/); Postgres still comes fro
 ```bash
 uv sync
 docker compose up -d --wait postgres
-uv run python -m generate_scenarios     # sample PDFs into data/generated (deterministic)
+uv run python -m datagen.generate_scenarios     # sample PDFs into data/generated (deterministic)
 uv run python -m load_reference         # schema, OFAC list, vendor master + contract register per tenant
 uv run python -m load_samples           # ingest every sample PDF through the real ingestion service
 uv run python -m api.app                # http://127.0.0.1:8000  (OpenAPI docs at /docs)
@@ -66,6 +79,8 @@ uv run pytest -q
 ## Architecture
 
 ```
+   browser UI (api/static/index.html, served at /)
+                       |
             HTTP API (api/app.py)          MCP server (mcp_server/server.py)
                        \                     /        thin typed wrappers, no logic
                         services/runtime.py           token -> principal -> scope -> rate limit
@@ -82,6 +97,8 @@ uv run pytest -q
                 Postgres 16: document, chunk, invoice, supplier, contract, reference_load,
                 sanctions_*, api_token (hashes), audit_event (append-only, hash-chained)
 ```
+
+Dummy and evaluation data come from `src/datagen/` (generator, planner, PDF renderer, validator, label oracle). It writes `data/generated` and `data/eval`. Product code never imports `datagen` and never reads `data/eval`, and `tests/test_boundaries.py` enforces both.
 
 **Ingestion** (`services/ingest.py`), one service for API upload, the MCP `document_ingest` tool and the sample loader:
 

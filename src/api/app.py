@@ -10,9 +10,10 @@ from typing import Annotated, Literal
 
 import psycopg
 import uvicorn
-from fastapi import Depends, FastAPI, Path, Query, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, Path, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pathlib import Path as FsPath
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -21,13 +22,18 @@ from ingest.registry import parsers
 from logs import setup_logging
 from services import ingest as ingest_svc
 from services import queries as q
+from services import cases as cases_svc
+from services import people
+from services import work
 from services.auth import Principal, resolve
 from services.db import connect
 from services.runtime import AppError, Runtime, Services
 from settings import Settings
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
+SESSION_COOKIE = "ia_session"
 log = logging.getLogger("api")
+METRICS: "Counter[str]" = __import__("collections").Counter()
 STATUS = {"NOT_FOUND": 404, "FORBIDDEN": 403, "UNAUTHENTICATED": 401, "VALIDATION_ERROR": 422, "RATE_LIMITED": 429,
           "UPSTREAM_UNAVAILABLE": 503, "CONFLICT": 409, "INTERNAL": 500, **INGEST_CODES}
 Id = Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")]
@@ -40,6 +46,98 @@ class ScreenRequest(BaseModel):
     name: str = Field(min_length=2, max_length=200)
 
 
+class LoginRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    tenant: str = Field(min_length=1, max_length=40)
+    user: str = Field(min_length=1, max_length=41)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class ActionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    action: str = Field(min_length=2, max_length=40, pattern=r"^[a-z_]+$")
+    reason: str | None = Field(default=None, max_length=1000)
+    version: int | None = None
+    data: dict = Field(default_factory=dict)
+
+
+class AssignRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    user_id: str | None = Field(default=None, max_length=41)
+    version: int | None = None
+
+
+class UserCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    user_id: str = Field(min_length=2, max_length=41)
+    display_name: str = Field(min_length=1, max_length=100)
+    role: str
+    password: str = Field(min_length=1, max_length=200)
+    department: str | None = Field(default=None, max_length=40)
+
+
+class UserUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    role: str | None = None
+    active: bool | None = None
+    password: str | None = Field(default=None, max_length=200)
+    department: str | None = Field(default=None, max_length=40)
+
+
+class ChatRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    question: str = Field(min_length=2, max_length=1000)
+    case_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+class ConnectorSave(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=2, max_length=100)
+    kind: Literal["mcp", "http"]
+    base_url: str = Field(min_length=8, max_length=300)
+    secret: str | None = Field(default=None, max_length=2000)
+    timeout_s: float = Field(default=10, ge=1, le=60)
+
+
+class ConnectorConfig(BaseModel):
+    model_config = {"extra": "forbid"}
+    allowed_tools: list[str] = Field(default_factory=list, max_length=100)
+    mapping: dict[str, dict[str, str]] = Field(default_factory=dict)
+    access: Literal["read", "write"] = "read"
+    steps: list[dict] = Field(default_factory=list, max_length=50)
+    enabled: bool = False
+
+
+class ToolCallRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    tool: str = Field(min_length=1, max_length=64)
+    case_id: str | None = Field(default=None, max_length=64)
+
+
+class Decision(BaseModel):
+    model_config = {"extra": "forbid"}
+    approve: bool
+
+
+class ContactSave(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=200)
+    supplier_id: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=50)
+    title: str | None = Field(default=None, max_length=100)
+
+
+class ImportCommit(BaseModel):
+    model_config = {"extra": "forbid"}
+    resolutions: dict[str, Literal["file", "keep"]] = Field(default_factory=dict)
+
+
+class ReadRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    ids: list[int] = Field(max_length=500)
+
+
 def create_app(svc: Services | None = None) -> FastAPI:
     svc = svc or Services.from_settings(Settings())
     rt, s = Runtime(svc), svc.settings
@@ -47,15 +145,34 @@ def create_app(svc: Services | None = None) -> FastAPI:
     app = FastAPI(title="Invoice Assurance API", version=VERSION, max_body_size=max_bytes + 2**20)
     bearer = HTTPBearer(auto_error=False)
 
-    def principal(cred: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Principal:
-        p = resolve(s.app_dsn, cred.credentials) if cred else None
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        r = await call_next(request)
+        r.headers.update({"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                          "Referrer-Policy": "no-referrer", "Cache-Control": r.headers.get("Cache-Control", "no-store"),
+                          "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; "
+                                                     "object-src 'none'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+                          "Permissions-Policy": "camera=(), microphone=(), geolocation=()"})
+        METRICS[f'http_requests_total{{status="{r.status_code // 100}xx"}}'] += 1
+        return r
+
+    def principal(request: Request, cred: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Principal:
+        """Bearer token (agents, services, integrations) or a signed-in person's session cookie. Cookie requests
+        that change anything must carry the session's CSRF token in X-CSRF-Token."""
+        if cred:
+            p = resolve(s.app_dsn, cred.credentials)
+        elif (tok := request.cookies.get(SESSION_COOKIE)):
+            p = people.resolve_session(s, tok, request.headers.get("x-csrf-token"),
+                                       needs_csrf=request.method not in ("GET", "HEAD", "OPTIONS"))
+        else:
+            p = None
         if p is None:
-            raise AppError("UNAUTHENTICATED", "Missing or invalid bearer token.")
+            raise AppError("UNAUTHENTICATED", "Sign in, or send a valid bearer token.")
         return p
 
     Who = Annotated[Principal, Depends(principal)]
 
-    def run(p: Principal, scope: str, action: str, fn, tx: bool = True, **args) -> dict:
+    def run(p: Principal, scope: str, action: str, fn, /, tx: bool = True, **args) -> dict:
         return rt.call(p, scope, action, fn, args, tx=tx)
 
     @app.exception_handler(AppError)
@@ -67,6 +184,215 @@ def create_app(svc: Services | None = None) -> FastAPI:
     def validation_error(request: Request, e: RequestValidationError):
         msg = "; ".join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
         return JSONResponse(AppError("VALIDATION_ERROR", msg).envelope(), status_code=422)
+
+    static = FsPath(__file__).parent / "static"
+
+    @app.get("/", include_in_schema=False)
+    def ui() -> FileResponse:
+        """Browser UI: static files that call the /v1 routes. No business logic of its own."""
+        return FileResponse(static / "index.html")
+
+    @app.get("/static/{name}", include_in_schema=False)
+    def static_file(name: Annotated[str, Path(pattern=r"^[a-z0-9_-]+\.(js|css|svg)$")]) -> FileResponse:
+        f = static / name
+        if not f.is_file():
+            raise AppError("NOT_FOUND", "No such file.")
+        return FileResponse(f, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        """Prometheus text format: this process's request counts by status class. No database access and no tenant data
+        (per-tenant queue and case counts are on the signed-in dashboard)."""
+        lines = [f"invoice_assurance_{k} {v}" for k, v in sorted(METRICS.items())]
+        return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
+
+    # ---------------- people ----------------
+    @app.post("/v1/session")
+    def sign_in(body: LoginRequest, request: Request, response: Response) -> dict:
+        key = f"login:{request.client.host if request.client else '-'}:{body.tenant}:{body.user}"
+        if not svc.limiter.allow(key):
+            raise AppError("RATE_LIMITED", "Too many sign-in attempts; wait a minute.", retryable=True)
+        out = people.login(s, body.tenant, body.user, body.password)
+        response.set_cookie(SESSION_COOKIE, out.pop("session"), httponly=True, samesite="strict", secure=s.cookie_secure,
+                            max_age=out["expires_in"], path="/")
+        return out
+
+    @app.delete("/v1/session")
+    def sign_out(p: Who, request: Request, response: Response) -> dict:
+        out = run(p, "read", "sign_out", people.logout, token=request.cookies.get(SESSION_COOKIE, ""))
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return out
+
+    @app.get("/v1/me")
+    def me(p: Who) -> dict:
+        return run(p, "read", "me", people.me)
+
+    @app.get("/v1/users")
+    def users(p: Who) -> dict:
+        return run(p, "admin", "users_list", people.list_users)
+
+    @app.post("/v1/users", status_code=201)
+    def user_create(p: Who, body: UserCreate) -> dict:
+        return run(p, "admin", "user_create", people.create_user, **body.model_dump())
+
+    @app.patch("/v1/users/{user_id}")
+    def user_update(p: Who, user_id: Id, body: UserUpdate) -> dict:
+        return run(p, "admin", "user_update", people.update_user, user_id=user_id, **body.model_dump(exclude_none=True))
+
+    @app.get("/v1/admin-requests")
+    def admin_requests(p: Who) -> dict:
+        return run(p, "admin", "admin_requests", people.list_admin_requests)
+
+    @app.post("/v1/admin-requests/{request_id}/decision")
+    def admin_request_decide(p: Who, request_id: int, body: Decision) -> dict:
+        return run(p, "admin", "admin_request_decision", people.decide_admin_request, request_id=request_id, approve=body.approve)
+
+    @app.get("/v1/supplier-changes")
+    def supplier_changes(p: Who) -> dict:
+        from services import excel as excel_svc
+        return run(p, "read", "supplier_changes", excel_svc.pending_supplier_changes)
+
+    @app.post("/v1/supplier-changes/{change_id}/decision")
+    def supplier_change_decide(p: Who, change_id: int, body: Decision) -> dict:
+        from services import excel as excel_svc
+        return run(p, "read", "supplier_change_decision", excel_svc.approve_supplier_change, change_id=change_id, approve=body.approve)
+
+    # ---------------- cases, tasks, payments ----------------
+    @app.get("/v1/workflows")
+    def workflows(p: Who) -> dict:
+        from workflow.definitions import DEPARTMENTS, WORKFLOWS
+        return {"departments": DEPARTMENTS, "workflows": {n: {"title": w.title, "department": w.department, "states": w.states,
+                "terminal": sorted(w.terminal), "sla_hours": w.sla_hours, "required_checks": list(w.required_checks),
+                "exit_conditions": w.exit_conditions,
+                "transitions": [{"action": t.action, "from": list(t.src), "to": t.dst, "by": t.by, "reason": t.reason,
+                                 "guards": list(t.guards), "label": t.label} for t in w.transitions]} for n, w in WORKFLOWS.items()}}
+
+    @app.get("/v1/cases")
+    def cases(p: Who, state: OptId = None, workflow: OptId = None, department: OptId = None,
+              q_: Annotated[str | None, Query(alias="q", max_length=100)] = None, mine: bool = False, open_only: bool = False,
+              limit: Annotated[int, Query(ge=1, le=200)] = 50, offset: Annotated[int, Query(ge=0)] = 0) -> dict:
+        return run(p, "read", "cases_list", work.list_cases, state=state, workflow=workflow, department=department, q=q_,
+                   mine=mine, open_only=open_only, limit=limit, offset=offset)
+
+    @app.get("/v1/cases/{case_id}")
+    def case(p: Who, case_id: Id) -> dict:
+        return run(p, "read", "case_get", work.get_case, case_id=case_id)
+
+    @app.post("/v1/cases/{case_id}/actions")
+    def case_action(p: Who, case_id: Id, body: ActionRequest) -> dict:
+        """Take a workflow action. The declared workflow, the caller's role and the separation-of-duties rules decide."""
+        return run(p, "read", f"case_{body.action}", cases_svc.act, case_id=case_id, action=body.action, reason=body.reason,
+                   version=body.version, data=body.data)
+
+    @app.post("/v1/cases/{case_id}/assign")
+    def case_assign(p: Who, case_id: Id, body: AssignRequest) -> dict:
+        return run(p, "read", "case_assign", cases_svc.assign, case_id=case_id, user_id=body.user_id, version=body.version)
+
+    @app.get("/v1/tasks")
+    def tasks(p: Who, department: OptId = None, status: Literal["open", "done", "cancelled"] = "open", mine: bool = False) -> dict:
+        return run(p, "read", "tasks_list", work.list_tasks, department=department, status=status, mine=mine)
+
+    @app.get("/v1/payments")
+    def payments(p: Who, status: Literal["queued", "released", "rejected", "cancelled"] = "queued") -> dict:
+        return run(p, "read", "payments_list", work.payment_queue, status=status)
+
+    @app.get("/v1/notifications")
+    def notes(p: Who, unread_only: bool = True) -> dict:
+        return run(p, "read", "notifications_list", work.notifications, unread_only=unread_only)
+
+    @app.post("/v1/notifications/read")
+    def notes_read(p: Who, body: ReadRequest) -> dict:
+        return run(p, "read", "notifications_read", work.mark_read, ids=body.ids)
+
+    @app.get("/v1/dashboard")
+    def dashboard(p: Who) -> dict:
+        return run(p, "read", "dashboard", work.dashboard)
+
+    @app.get("/v1/reports/{kind}")
+    def report(p: Who, kind: Literal["cases", "exceptions", "payments", "approvals", "ageing"],
+               format: Literal["json", "xlsx"] = "json") -> Response:
+        out = run(p, "report", f"report_{kind}", work.report, kind=kind)
+        if format == "xlsx":
+            from services.excel import to_xlsx
+            return Response(to_xlsx(kind, out["rows"]), headers={"Content-Disposition": f'attachment; filename="{kind}.xlsx"'},
+                            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        return JSONResponse(out)
+
+    @app.post("/v1/chat")
+    def chat(p: Who, body: ChatRequest) -> dict:
+        """Ask the assistant. It reads only what you may read and cites every answer; it cannot change anything."""
+        from agents import chat as chat_agent
+        return run(p, "read", "assistant_ask", chat_agent.ask, question=body.question, case_id=body.case_id)
+
+    # ---------------- customer tools ("Add your tool"; admin) ----------------
+    from integrations import connectors as conn_svc
+    from integrations import crm as crm_svc
+    from services import excel as excel_svc
+
+    @app.get("/v1/connectors")
+    def connectors(p: Who) -> dict:
+        return run(p, "admin", "connectors_list", conn_svc.list_connectors)
+
+    @app.put("/v1/connectors/{connector_id}")
+    def connector_save(p: Who, connector_id: Id, body: ConnectorSave) -> dict:
+        return run(p, "admin", "connector_save", conn_svc.save, connector_id=connector_id, **body.model_dump())
+
+    @app.post("/v1/connectors/{connector_id}/test")
+    def connector_test(p: Who, connector_id: Id) -> dict:
+        return run(p, "admin", "connector_test", conn_svc.test_connection, connector_id=connector_id)
+
+    @app.post("/v1/connectors/{connector_id}/config")
+    def connector_config(p: Who, connector_id: Id, body: ConnectorConfig) -> dict:
+        return run(p, "admin", "connector_config", conn_svc.configure, connector_id=connector_id, **body.model_dump())
+
+    @app.delete("/v1/connectors/{connector_id}")
+    def connector_delete(p: Who, connector_id: Id) -> dict:
+        return run(p, "admin", "connector_delete", conn_svc.delete, connector_id=connector_id)
+
+    @app.post("/v1/connectors/{connector_id}/call")
+    def connector_call(p: Who, connector_id: Id, body: ToolCallRequest) -> dict:
+        return run(p, "write", "connector_call", conn_svc.request_call, connector_id=connector_id, tool=body.tool, case_id=body.case_id)
+
+    @app.post("/v1/connector-calls/{call_id}/decision")
+    def connector_decide(p: Who, call_id: int, body: Decision) -> dict:
+        return run(p, "read", "connector_call_decision", conn_svc.approve_call, call_id=call_id, approve=body.approve)
+
+    # ---------------- CRM records, sync, Excel ----------------
+    @app.get("/v1/crm/suppliers")
+    def crm_suppliers(p: Who, q_: Annotated[str | None, Query(alias="q", max_length=100)] = None) -> dict:
+        return run(p, "read", "crm_suppliers", crm_svc.suppliers, q=q_)
+
+    @app.get("/v1/crm/suppliers/{supplier_id}")
+    def crm_supplier(p: Who, supplier_id: Id) -> dict:
+        return run(p, "read", "crm_supplier", crm_svc.supplier_detail, supplier_id=supplier_id)
+
+    @app.put("/v1/crm/contacts/{contact_id}")
+    def crm_contact(p: Who, contact_id: Id, body: ContactSave) -> dict:
+        return run(p, "write", "crm_contact_save", crm_svc.save_contact, contact_id=contact_id, **body.model_dump())
+
+    @app.post("/v1/crm/sync")
+    def crm_sync(p: Who) -> dict:
+        return run(p, "admin", "crm_sync", crm_svc.sync)
+
+    @app.get("/v1/excel/{entity}")
+    def excel_export(p: Who, entity: Literal["suppliers", "contacts"]) -> Response:
+        data = run(p, "report", f"export_{entity}", lambda ctx: {"data": excel_svc.export_entity(ctx, entity)})["data"]
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="{entity}.xlsx"'})
+
+    @app.post("/v1/excel/{entity}/preview")
+    async def excel_preview(p: Who, entity: Literal["suppliers", "contacts"], file: UploadFile) -> dict:
+        data = await file.read(int(s.max_upload_mb * 2**20) + 1)
+        return run(p, "admin", "import_preview", excel_svc.import_preview, entity=entity, filename=file.filename or "upload.xlsx", data=data)
+
+    @app.post("/v1/imports/{batch_id}/commit")
+    def excel_commit(p: Who, batch_id: Id, body: ImportCommit) -> dict:
+        return run(p, "admin", "import_commit", excel_svc.import_commit, batch_id=batch_id, resolutions=body.resolutions)
+
+    @app.get("/v1/audit/export")
+    def audit_export(p: Who) -> dict:
+        """The tenant's audit trail and case history, with both hash chains re-verified."""
+        return run(p, "audit", "audit_export", work.audit_export)
 
     # ---------------- health ----------------
     @app.get("/health")
@@ -117,6 +443,25 @@ def create_app(svc: Services | None = None) -> FastAPI:
                   document_id=document_id)
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in out["filename"])
         return Response(out["data"], media_type=out["mime"], headers={"Content-Disposition": f'inline; filename="{safe}"'})
+
+    @app.get("/v1/documents/{document_id}/pages/{page}.png")
+    def document_page(p: Who, document_id: Id, page: Annotated[int, Path(ge=1, le=500)]) -> Response:
+        """One PDF page as a PNG (so the UI can draw field boxes over the real page)."""
+        def render(ctx, document_id, page):
+            import io
+
+            import pypdfium2 as pdfium
+            _, mime, data = q.document_file(ctx, document_id)
+            if "pdf" not in mime:
+                raise AppError("VALIDATION_ERROR", "Only PDF documents have rendered pages.")
+            doc = pdfium.PdfDocument(data)
+            if page > len(doc):
+                raise AppError("NOT_FOUND", f"The document has {len(doc)} pages.")
+            buf = io.BytesIO()
+            doc[page - 1].render(scale=1.5).to_pil().save(buf, "PNG")
+            return {"data": buf.getvalue()}
+        out = run(p, "read", "document_page", render, document_id=document_id, page=page)
+        return Response(out["data"], media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/v1/search")
     def search(p: Who, q_: Annotated[str, Query(alias="q", min_length=2, max_length=200)], doc_type: DocType | None = None,

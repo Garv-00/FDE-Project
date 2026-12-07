@@ -47,7 +47,9 @@ def parsers() -> list[Parser]:
 
 def parser_for(data: bytes) -> Parser:
     head = data[:1024]
-    for p in _PARSERS.values():
+    # Permissive sniffers (plain text, CSV) declare `fallback = True` and are tried after every specific format,
+    # whatever order the plugins were loaded in.
+    for p in sorted(_PARSERS.values(), key=lambda p: bool(getattr(p, "fallback", False))):
         if p.sniff(head):
             return p
     known = ", ".join(sorted(p.mime for p in _PARSERS.values())) or "none"

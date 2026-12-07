@@ -62,6 +62,7 @@ class Services:
 
     @classmethod
     def from_settings(cls, s: Settings, limiter: RateLimiter | None = None) -> "Services":
+        import services.pipeline  # noqa: F401 - registers the workflow event handlers
         load_plugins(s.parser_plugins)
         svc = cls(s, make_retriever(s.retriever), limiter=limiter)
         for cfg in tenant_configs(s):

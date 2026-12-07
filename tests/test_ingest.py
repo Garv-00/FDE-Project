@@ -40,7 +40,7 @@ def parse(data: bytes, limits=Limits()):
 
 # ---------------- refusals, each with a reason ----------------
 @pytest.mark.parametrize("data, code", [
-    (b"just some text, not a pdf", "UNSUPPORTED_FORMAT"),
+    (b"\x00\x01\x02\xfe binary data in no known format", "UNSUPPORTED_FORMAT"),  # plain text is a format now
     (b"%PDF-1.7\n this is not really a pdf", "CORRUPT"),
     (pdf()[:200], "CORRUPT"),                              # truncated
     (pdf(encrypt="secret"), "ENCRYPTED"),
@@ -102,9 +102,9 @@ def test_scanned_pdf_is_read_with_ocr_and_positions():
 def test_table_heavy_invoice_keeps_every_line():
     """A 45-line invoice whose table continues over several pages yields every line, amounts adding up to net."""
     from extraction.invoice import extract_invoice, missing_fields
-    from render_documents import commercial_pdf
+    from datagen.render_documents import commercial_pdf
 
-    from plan_dataset import BUYER
+    from datagen.plan_dataset import BUYER
 
     lines = [{"description": f"Widget type {k:02d}, carton of 12", "qty": str(k % 7 + 1), "unit_price": f"{k + 0.25:.2f}",
               "amount": f"{(k % 7 + 1) * (k + 0.25):.2f}"} for k in range(1, 46)]
@@ -188,9 +188,9 @@ def test_same_file_twice_is_one_document_per_tenant(svc, seeded):
 
 def _new_invoice(tenant="wwi", number="NEW-77001", scanned=False) -> bytes:
     """A brand-new invoice that exists in no ground truth: built from the tenant's reference data only."""
-    from render_documents import commercial_pdf, scan
+    from datagen.render_documents import commercial_pdf, scan
 
-    from plan_dataset import BUYER, NW_BUYER
+    from datagen.plan_dataset import BUYER, NW_BUYER
 
     vendors = json.loads(Path(f"data/generated/{tenant}/vendors.json").read_text())
     contracts = json.loads(Path(f"data/generated/{tenant}/contracts.json").read_text())

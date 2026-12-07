@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from ap_oracle import Context, Screener, decide, expected_codes, recompute
+from datagen.ap_oracle import Context, Screener, decide, expected_codes, recompute
 
 GOODS = {"supplier_id": "S004", "name": "Fabrikam, Inc.", "po_required": True,
          "bank": {"account_name": "Fabrikam, Inc.", "number": "1111", "swift": "AAAA"}}

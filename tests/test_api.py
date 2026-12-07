@@ -34,6 +34,15 @@ def test_health_needs_no_token_and_reports_readiness(api):
     assert "application/pdf" in r.json()["parsers"]
 
 
+def test_ui_page_is_served_without_tenant_data(api):
+    c, _, _ = api
+    r = c.get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "<title>Invoice assurance</title>" in r.text
+    assert "innerHTML" not in r.text  # document text is untrusted; the page only writes it as text
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+
+
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Basic abc"}])
 def test_v1_requires_a_valid_bearer_token(api, headers):
     c, _, _ = api

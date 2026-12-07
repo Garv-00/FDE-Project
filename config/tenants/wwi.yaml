@@ -9,3 +9,4 @@ erp:
   kind: snapshot               # or wwi_mssql: live, read-only SQL Server (optional; needs MSSQL_RO_PASSWORD)
   snapshot: data/reference/wwi_erp_snapshot.json
 samples: data/generated/wwi/samples.json   # sample PDFs for the demo, ingested by `python -m load_samples`
+inputs: data/generated/wwi/inputs.json   # every input type and workflow class (datagen.inputs)

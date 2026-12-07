@@ -6,9 +6,10 @@ import re
 
 from ingest.schema import ParsedDocument
 
-VERSION = "classify-2"
-TYPES = ("invoice", "credit_note", "quote", "statement", "contract", "other")
+VERSION = "classify-3"
+TYPES = ("invoice", "credit_note", "purchase_order", "quote", "statement", "contract", "other")
 TITLES = [(r"invoice|tax invoice", "invoice"), (r"credit note|credit memo", "credit_note"),
+          (r"purchase order( request)?|purchase requisition", "purchase_order"),
           (r"quot(e|ation)", "quote"), (r"statement( of account)?", "statement"),
           (r"(master supply|services|supply|framework) agreement|contract", "contract")]
 

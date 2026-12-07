@@ -8,9 +8,13 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import os as _os
+
+# Local hosts whose system OpenSSL config the bundled OpenSSL cannot load (see config/openssl-local.cnf).
+_os.environ.setdefault("OPENSSL_CONF", str(Path(__file__).resolve().parent.parent / "config" / "openssl-local.cnf"))
 import pytest
 
-TEST_DB = "assurance_test"
+TEST_DB = __import__("os").environ.get("TEST_DB", "assurance_test")  # parallel runners use their own
 
 
 def doc_id(path: str | Path) -> str:
@@ -31,7 +35,7 @@ def test_settings(tmp_path_factory):
     from settings import Settings
 
     if not Path("data/generated/wwi/samples.json").exists():
-        pytest.skip("sample PDFs not generated: uv run python -m generate_scenarios")
+        pytest.skip("sample PDFs not generated: uv run python -m datagen.generate_scenarios")
     try:
         base = Settings()
         with psycopg.connect(base.postgres_dsn, connect_timeout=3, autocommit=True) as c:

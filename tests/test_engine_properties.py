@@ -9,7 +9,7 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-import ap_oracle
+from datagen import ap_oracle
 from core.engine import Screener, evaluate, norm_name
 from core.models import Decision, Invoice
 from core.policy import CODES, decide, finding

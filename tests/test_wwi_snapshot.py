@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 pymssql = pytest.importorskip("pymssql")
 
-from generate_scenarios import load_wwi_snapshot  # noqa: E402
+from datagen.generate_scenarios import load_wwi_snapshot  # noqa: E402
 from settings import Settings  # noqa: E402
 
 

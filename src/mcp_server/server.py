@@ -23,13 +23,16 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from logs import setup_logging
+from agents import chat as chat_agent
+from services import cases as cases_svc
 from services import ingest as ingest_svc
 from services import queries as q
+from services import work
 from services.auth import Principal, current, resolve
 from services.runtime import AppError, Runtime, Services
 from settings import Settings
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"  # tools are additive; v1 tool contracts are frozen by tests/snapshots
 log = logging.getLogger("mcp_server")
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 INGEST = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
@@ -101,8 +104,9 @@ def build_server(svc: Services, local_principal: Principal | None = None, auth: 
         ctx.svc.settings.ingest_dir, path, int(ctx.svc.settings.max_upload_mb * 2**20)), source="mcp"),
         scope="write", annotations=INGEST, tx=False)
     def document_ingest(path: Annotated[str, Field(min_length=1, max_length=300)]) -> dict:
-        """Ingest one PDF from the server's ingest folder (path relative to it). Idempotent: the same file twice returns
-        the existing document. Returns document id, type, pages, OCR pages and, for invoices, fields that could not be read."""
+        """Ingest one file (PDF, image, spreadsheet, text or audio) from the server's ingest folder (path relative to it).
+        Idempotent: the same file twice returns the existing document. Opens a case and returns its id; the workflow runs
+        from there. For invoices, lists fields that could not be read."""
 
     @tool(q.search)
     def documents_search(query: Annotated[str, Field(min_length=2, max_length=200)], doc_type: DocType | None = None,
@@ -157,6 +161,52 @@ def build_server(svc: Services, local_principal: Principal | None = None, auth: 
     @tool(q.reference_status)
     def reference_status() -> dict:
         """Reference data behind the checks (vendor master, contract register, ERP, OFAC list): available or not, and as_of date."""
+
+    # ---------------- cases (v0.3, additive) ----------------
+    @tool(work.list_cases)
+    def case_search(state: Id | None = None, workflow: Id | None = None, department: Id | None = None,
+                    q: Annotated[str | None, Field(max_length=100)] = None, open_only: bool = False,
+                    limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """Find cases (one per received document or message) by state, workflow (payment_request, return, purchase_order,
+        stuck_stock, error, hazard, other), department or text. Most urgent first."""
+
+    @tool(work.get_case)
+    def case_status(case_id: Id) -> dict:
+        """Everything about one case: state and what it means, the actions possible now and who may take them, latest
+        checks with evidence (file, page), form, corrections, approvals, payment, tasks, agent traces and full history."""
+
+    @tool(lambda ctx, case_id: {"checks": work.get_case(ctx, case_id)["checks"]})
+    def case_verification(case_id: Id) -> dict:
+        """The latest verification of a case: code recommendation, findings with source file and page, checks performed
+        and not performed, authenticity risk flags. Computed by code; agents must not change or override it."""
+
+    @tool(lambda ctx, case_id: {"form": work.get_case(ctx, case_id)["form"]})
+    def form_get(case_id: Id) -> dict:
+        """The company form filled from the case's documents; each field has value, source, confidence and `uncertain`."""
+
+    @tool(cases_svc.act, scope="read", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                                                     idempotentHint=False, openWorldHint=False))
+    def case_action(case_id: Id, action: Annotated[str, Field(pattern=r"^[a-z_]+$", max_length=40)],
+                    reason: Annotated[str | None, Field(max_length=1000)] = None, version: int | None = None,
+                    data: dict | None = None) -> dict:
+        """Take a declared workflow action (e.g. correct, reclassify, dispute) if this token's role allows it. Sign-off,
+        approval and payment release always need a signed-in person: agents and tools are refused."""
+
+    @tool(work.list_tasks)
+    def task_list(department: Id | None = None, status: Literal["open", "done", "cancelled"] = "open", mine: bool = False) -> dict:
+        """Open tasks by department, most urgent first, with their case and due date."""
+
+    @tool(work.report, scope="report")
+    def report_get(kind: Literal["cases", "exceptions", "payments", "approvals", "ageing"]) -> dict:
+        """Tabular report rows (cases, exceptions, payments, approvals, ageing)."""
+
+    @tool(work.payment_queue)
+    def payment_queue(status: Literal["queued", "released", "rejected", "cancelled"] = "queued") -> dict:
+        """Audited invoices in the payment queue. Read-only: nothing here moves money."""
+
+    @tool(chat_agent.ask)
+    def assistant_ask(question: Annotated[str, Field(min_length=2, max_length=1000)], case_id: Id | None = None) -> dict:
+        """Ask a question about your documents or a case. The answer cites its sources; it never changes anything."""
 
     # ---------------- resources ----------------
     def resource(uri, service, render, **kw):

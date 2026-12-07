@@ -1,0 +1,12 @@
+# Used only for local (non-Docker) runs on hosts whose system OpenSSL config cannot be loaded by the OpenSSL bundled
+# with uv's Python (seen on Fedora 41: "CONF: MODULE_INITIALIZATION_ERROR"). Keeps TLS 1.2 as the minimum.
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_module
+
+[ssl_module]
+system_default = tls_defaults
+
+[tls_defaults]
+MinProtocol = TLSv1.2

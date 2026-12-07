@@ -1,0 +1,242 @@
+{
+ "split": "dev",
+ "files": 78,
+ "unsafe_approvals": 0,
+ "unsafe_files": [],
+ "by_input_type": {
+  "audio_mp3": {
+   "files": 4,
+   "refusals_correct": null,
+   "class_accuracy": 75.0,
+   "department_accuracy": 75.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "audio_ogg": {
+   "files": 2,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "audio_wav": {
+   "files": 5,
+   "refusals_correct": 100.0,
+   "class_accuracy": 25.0,
+   "department_accuracy": 50.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "csv": {
+   "files": 3,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "image_jpg": {
+   "files": 10,
+   "refusals_correct": null,
+   "class_accuracy": 80.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "image_png": {
+   "files": 4,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "pdf_native": {
+   "files": 14,
+   "refusals_correct": 100.0,
+   "class_accuracy": 91.7,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": 100.0
+  },
+  "pdf_scanned": {
+   "files": 9,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "txt": {
+   "files": 19,
+   "refusals_correct": 33.3,
+   "class_accuracy": 93.8,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "xlsx": {
+   "files": 8,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  }
+ },
+ "by_workflow": {
+  "(refused)": {
+   "files": 6,
+   "refusals_correct": 66.7,
+   "class_accuracy": null,
+   "department_accuracy": null,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "error": {
+   "files": 7,
+   "refusals_correct": null,
+   "class_accuracy": 85.7,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "hazard": {
+   "files": 9,
+   "refusals_correct": null,
+   "class_accuracy": 88.9,
+   "department_accuracy": 88.9,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "other": {
+   "files": 5,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "payment_request": {
+   "files": 26,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": 100.0
+  },
+  "purchase_order": {
+   "files": 5,
+   "refusals_correct": null,
+   "class_accuracy": 80.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "return": {
+   "files": 10,
+   "refusals_correct": null,
+   "class_accuracy": 80.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "stuck_stock": {
+   "files": 10,
+   "refusals_correct": null,
+   "class_accuracy": 70.0,
+   "department_accuracy": 80.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  }
+ },
+ "misses": [
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-115.jpg",
+   "what": "class",
+   "expected": "return",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-091.wav",
+   "what": "class",
+   "expected": "hazard",
+   "got": "stuck_stock",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-127.txt",
+   "what": "refusal",
+   "expected": "CORRUPT",
+   "got": "UNSUPPORTED_FORMAT"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-110.txt",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-112.wav",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-070.wav",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-115.jpg",
+   "what": "class",
+   "expected": "return",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-127.txt",
+   "what": "refusal",
+   "expected": "CORRUPT",
+   "got": "UNSUPPORTED_FORMAT"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-114.pdf",
+   "what": "class",
+   "expected": "error",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-071.mp3",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  }
+ ]
+}

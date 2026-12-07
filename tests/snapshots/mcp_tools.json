@@ -1,4 +1,42 @@
 {
+ "assistant_ask": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "case_id": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Case Id"
+    },
+    "question": {
+     "maxLength": 1000,
+     "minLength": 2,
+     "title": "Question",
+     "type": "string"
+    }
+   },
+   "required": [
+    "question"
+   ],
+   "title": "assistant_askArguments",
+   "type": "object"
+  }
+ },
  "assurance_evaluate_invoice": {
   "annotations": {
    "destructiveHint": false,
@@ -20,6 +58,213 @@
     "invoice_id"
    ],
    "title": "assurance_evaluate_invoiceArguments",
+   "type": "object"
+  }
+ },
+ "case_action": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "input": {
+   "properties": {
+    "action": {
+     "maxLength": 40,
+     "pattern": "^[a-z_]+$",
+     "title": "Action",
+     "type": "string"
+    },
+    "case_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Case Id",
+     "type": "string"
+    },
+    "data": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Data"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "maxLength": 1000,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Reason"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Version"
+    }
+   },
+   "required": [
+    "case_id",
+    "action"
+   ],
+   "title": "case_actionArguments",
+   "type": "object"
+  }
+ },
+ "case_search": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "department": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Department"
+    },
+    "limit": {
+     "default": 50,
+     "maximum": 200,
+     "minimum": 1,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "minimum": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "open_only": {
+     "default": false,
+     "title": "Open Only",
+     "type": "boolean"
+    },
+    "q": {
+     "anyOf": [
+      {
+       "maxLength": 100,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Q"
+    },
+    "state": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "State"
+    },
+    "workflow": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Workflow"
+    }
+   },
+   "title": "case_searchArguments",
+   "type": "object"
+  }
+ },
+ "case_status": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "case_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Case Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "case_id"
+   ],
+   "title": "case_statusArguments",
+   "type": "object"
+  }
+ },
+ "case_verification": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "case_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Case Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "case_id"
+   ],
+   "title": "case_verificationArguments",
    "type": "object"
   }
  },
@@ -266,6 +511,30 @@
    "type": "object"
   }
  },
+ "form_get": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "case_id": {
+     "maxLength": 64,
+     "minLength": 1,
+     "pattern": "^[A-Za-z0-9_.:-]+$",
+     "title": "Case Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "case_id"
+   ],
+   "title": "form_getArguments",
+   "type": "object"
+  }
+ },
  "intake_classify_document": {
   "annotations": {
    "destructiveHint": false,
@@ -402,6 +671,31 @@
    "type": "object"
   }
  },
+ "payment_queue": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "status": {
+     "default": "queued",
+     "enum": [
+      "queued",
+      "released",
+      "rejected",
+      "cancelled"
+     ],
+     "title": "Status",
+     "type": "string"
+    }
+   },
+   "title": "payment_queueArguments",
+   "type": "object"
+  }
+ },
  "reference_status": {
   "annotations": {
    "destructiveHint": false,
@@ -412,6 +706,78 @@
   "input": {
    "properties": {},
    "title": "reference_statusArguments",
+   "type": "object"
+  }
+ },
+ "report_get": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "kind": {
+     "enum": [
+      "cases",
+      "exceptions",
+      "payments",
+      "approvals",
+      "ageing"
+     ],
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "report_getArguments",
+   "type": "object"
+  }
+ },
+ "task_list": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "input": {
+   "properties": {
+    "department": {
+     "anyOf": [
+      {
+       "maxLength": 64,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_.:-]+$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Department"
+    },
+    "mine": {
+     "default": false,
+     "title": "Mine",
+     "type": "boolean"
+    },
+    "status": {
+     "default": "open",
+     "enum": [
+      "open",
+      "done",
+      "cancelled"
+     ],
+     "title": "Status",
+     "type": "string"
+    }
+   },
+   "title": "task_listArguments",
    "type": "object"
   }
  },

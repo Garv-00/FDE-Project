@@ -10,7 +10,7 @@ from core.engine import REQUIRED
 from core.policy import CONFIDENCE_MIN
 from ingest.schema import Segment, full_text, rows
 
-EXTRACTOR_VERSION = "labels-3"
+EXTRACTOR_VERSION = "labels-4"
 MONEY = re.compile(r"^-?\d{1,3}(?:,?\d{3})*\.\d{2}$")
 CURRENCY = re.compile(r"^(?:[$€£]|USD|EUR|GBP)|(?:[$€£]|USD|EUR|GBP)$")
 DATE_FORMATS = ("%Y-%m-%d", "%d-%b-%Y", "%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y")
@@ -106,7 +106,10 @@ def extract_invoice(segs: list[Segment]) -> dict:
 def _supplier(d: _Doc):
     # The letterhead: the supplier's name sits directly above its address and accounts@ e-mail line.
     mail = next((s for s in d.segs if s.page == 1 and re.match(r"^accounts\s*@", s.text, re.I)), None)
-    if mail is None:
+    if mail is None:  # no letterhead (spreadsheets, text, transcripts): a labelled "Supplier: ..." field
+        not_label = re.compile(r"^(invoice|po\b|purchase|date|terms|bill|ship|total|sub ?total|tax|vat)", re.I)
+        if (v := d.labelled(r"supplier(?: name)?|vendor(?: name)?|from", lambda x: x if x and not not_label.match(x) else None)):
+            d.put("supplier_name", v[0], v[2])
         return
     block = [s for s in d.segs if s.page == 1 and abs(s.bbox[0] - mail.bbox[0]) < 0.02 and 0 < mail.cy - s.cy < 0.12]
     if block:

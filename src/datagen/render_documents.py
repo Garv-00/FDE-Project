@@ -15,7 +15,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
-from plan_dataset import INVOICE_LINES_PAGE1, ROWS_PER_PAGE
+from datagen.plan_dataset import INVOICE_LINES_PAGE1, ROWS_PER_PAGE
 
 W, H = letter
 GREY = 0.35

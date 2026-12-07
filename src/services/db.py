@@ -73,7 +73,7 @@ class DbFacts:
         rows = self.conn.execute(
             "select i.invoice_id, i.supplier_id, i.fields from invoice i join document d "
             "on d.tenant_id = i.tenant_id and d.document_id = i.invoice_id "
-            "where (%s::timestamptz is null or d.received_at < %s) and i.invoice_id <> %s",
+            "where i.kind = 'invoice' and (%s::timestamptz is null or d.received_at < %s) and i.invoice_id <> %s",
             (self.received_before, self.received_before, self.exclude_id or ""))
         out = []
         for r in rows:

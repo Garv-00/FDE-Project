@@ -68,3 +68,8 @@
 
 # Project: archived datasets and caches (large, not code)
 legacy/data/
+
+# third-party agent skills, not project code
+.agents/
+.claude/
+skills-lock.json

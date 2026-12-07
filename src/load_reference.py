@@ -25,6 +25,9 @@ from services.runtime import tenant_configs
 from settings import Settings
 
 SCHEMA = Path("scripts/app_schema.sql")  # relative to the project root, like every other path in Settings
+MIGRATIONS = Path("scripts/migrations")   # NNNN_name.sql, applied once each, in order, recorded in schema_migration
+CHAIN_FUNCTIONS = Path("scripts/chain_functions.sql")
+GRANTS = Path("scripts/grants.sql")       # app-role privileges on migrated tables, re-applied every run
 ROLE_SCOPES = {"agent": ["read", "write"], "analyst": ["read", "write"],
                "approver": ["read", "write", "decide"], "auditor": ["read", "audit"]}
 
@@ -79,15 +82,33 @@ def load_tenant_reference(cur, cfg: dict, manifest: str) -> dict:
     return {"suppliers": len(vendors) + len(unknown), "contracts": len(contracts)}
 
 
-def apply_schema(settings: Settings, cur) -> None:
+def apply_schema(settings: Settings, cur) -> list[str]:
+    """Baseline schema (idempotent), then every migration not yet applied. A migration whose file changed after it
+    was applied is refused: migrations are append-only, a fix is a new migration."""
     cur.execute(SCHEMA.read_text())
+    cur.execute("create table if not exists schema_migration (version text primary key, sha256 text not null, "
+                "applied_at timestamptz not null default now())")
+    cur.execute("select version, sha256 from schema_migration")
+    done, applied = dict(cur.fetchall()), []
+    for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+        digest = _sha(path)
+        if path.stem in done:
+            if done[path.stem] != digest:
+                raise SystemExit(f"migration {path.name} changed after it was applied; add a new migration instead")
+            continue
+        cur.execute(path.read_text())
+        cur.execute("insert into schema_migration values (%s, %s)", (path.stem, digest))
+        applied.append(path.stem)
+    cur.execute(CHAIN_FUNCTIONS.read_text())  # app_schema.sql re-created the original chain trigger function
+    cur.execute(GRANTS.read_text())  # every run: app_schema.sql revoked the app role's privileges on migrated tables
     cur.execute(sql.SQL("alter role assurance_app password {}").format(sql.Literal(settings.app_db_password.get_secret_value())))
+    return applied
 
 
 def load(settings: Settings, only: str | None = None) -> dict:
     counts = {}
     with psycopg.connect(settings.postgres_dsn, connect_timeout=settings.db_connect_timeout_s) as conn, conn.cursor() as cur:
-        apply_schema(settings, cur)
+        counts["migrations_applied"] = apply_schema(settings, cur)
         counts["sanctions"] = load_sanctions(cur, Path(settings.sdn_path), settings.reference_manifest)
         for cfg in tenant_configs(settings):
             if only and cfg["tenant_id"] != only:

@@ -21,6 +21,13 @@ class Principal:
     principal: str
     role: str
     scopes: frozenset[str]
+    kind: str = "agent"              # human (signed-in person) | agent | service; sign-off needs "human"
+    display: str | None = None
+    department: str | None = None
+
+    @property
+    def human(self) -> bool:
+        return self.kind == "human"
 
 
 def resolve(dsn: str, token: str) -> Principal | None:
@@ -29,7 +36,8 @@ def resolve(dsn: str, token: str) -> Principal | None:
     digest = hashlib.sha256(token.encode()).hexdigest()
     with psycopg.connect(dsn, connect_timeout=5) as conn:
         row = conn.execute("select tenant_id, principal, role, scopes from resolve_token(%s)", (digest,)).fetchone()
-    return Principal(row[0], row[1], row[2], frozenset(row[3])) if row else None
+    # A token is never a person: even a token issued for an approver role cannot sign off (kind != human).
+    return Principal(row[0], row[1], row[2], frozenset(row[3]), "service" if row[2] == "service" else "agent") if row else None
 
 
 class DbTokenVerifier:

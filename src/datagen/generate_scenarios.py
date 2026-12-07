@@ -1,6 +1,6 @@
 """Dataset generator (PLAN.md §4.3, M2): WWI snapshot -> plan -> render -> ground truth -> validate.
 
-Run: uv run python -m generate_scenarios   (reads the committed ERP snapshot; SQL Server only for --refresh-snapshot)
+Run: uv run python -m datagen.generate_scenarios   (reads the committed ERP snapshot; SQL Server only for --refresh-snapshot)
 """
 
 import json
@@ -128,13 +128,13 @@ def generate(snap: dict, out: Path, eval_dir: Path, seed: int = 7, scale: float 
     import hashlib
     import shutil
 
-    from ap_oracle import Screener
+    from datagen.ap_oracle import Screener
     import yaml
 
-    from plan_dataset import Planner
+    from datagen.plan_dataset import Planner
     from reference.manifest import as_of
     from reference.sanctions import load_sdn_entities
-    from render_documents import render_all
+    from datagen.render_documents import render_all
 
     sdn = load_sdn_entities(SDN)
     screener = Screener(sdn)
@@ -179,7 +179,7 @@ def generate(snap: dict, out: Path, eval_dir: Path, seed: int = 7, scale: float 
 def main() -> None:
     import argparse
 
-    from validate_dataset import validate
+    from datagen.validate_dataset import validate
 
     ap = argparse.ArgumentParser(description="Generate the Invoice Assurance dataset (PLAN.md M2).")
     ap.add_argument("--seed", type=int, default=7)

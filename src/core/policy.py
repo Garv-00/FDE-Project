@@ -27,6 +27,10 @@ CODES: dict[str, Severity] = {
     "SUSPICIOUS_CONTENT": Severity.SOFT,
     "MISSING_DATA": Severity.SOFT,  # §1.1 fail closed
     "REFERENCE_UNAVAILABLE": Severity.SOFT,  # §1.1: a check that could not run is reported as not performed, never passed
+    # Added with the case workflows (platform v3). Risk flags only: they never claim a document is genuine or forged.
+    "DOCUMENT_TAMPER_RISK": Severity.SOFT,   # file metadata suggests editing after creation
+    "ORIGINAL_NOT_FOUND": Severity.SOFT,     # a credit note / return names an invoice we cannot find
+    "RETURN_QTY_OVER_RECEIVED": Severity.SOFT,  # returning more than the PO line received
 }
 
 

@@ -3,7 +3,7 @@
 - id: wwi_erp_snapshot
   name: Wide World Importers ERP snapshot (suppliers, purchase orders with received quantities, supplier invoices)
   path: data/reference/wwi_erp_snapshot.json
-  source: WideWorldImporters OLTP on SQL Server (uv run python -m generate_scenarios --refresh-snapshot)
+  source: WideWorldImporters OLTP on SQL Server (uv run python -m datagen.generate_scenarios --refresh-snapshot)
   license: MIT (microsoft/sql-server-samples)
   as_of: "2026-11-28"
   sha256: ebc79a428e12fbc4e4f3410b1da7b5387f9ce5392daf974ab8eda08edddf03c9

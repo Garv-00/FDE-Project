@@ -8,3 +8,4 @@ erp:
   kind: snapshot               # re-skinned copy of WWI purchase orders, read from a frozen file
   snapshot: data/reference/wwi_erp_snapshot.json
 samples: data/generated/nwt/samples.json
+inputs: data/generated/nwt/inputs.json   # every input type and workflow class (datagen.inputs)

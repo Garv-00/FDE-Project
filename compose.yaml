@@ -13,6 +13,15 @@ x-app: &app
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+    DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    CRM_STANDIN_TOKEN: ${CRM_STANDIN_TOKEN:-}
+    CRM_STANDIN_URL: http://crm-standin:8070
+    LLM_PROVIDER: ${LLM_PROVIDER:-none}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
 services:
   # App database: documents, chunks, invoices, reference data, audit (+ pgvector for later semantic search).
@@ -41,7 +50,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["sh", "-c", "[ -f data/generated/wwi/samples.json ] || python -m generate_scenarios; python -m load_reference && python -m load_samples"]
+    command: ["sh", "-c", "[ -f data/generated/wwi/samples.json ] || python -m datagen.generate_scenarios; [ -f data/generated/wwi/inputs.json ] || python -m datagen.inputs; python -m load_reference && python -m load_samples"]
     restart: "no"
 
   api:
@@ -57,6 +66,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  # Runs the workflow steps (verification, forms, pre-audit, payment queue, customer tools) from the event outbox.
+  worker:
+    <<: *app
+    command: ["python", "-m", "worker"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Local stand-in for an external CRM (the reference connector syncs to it). Not exposed outside the compose network.
+  crm-standin:
+    <<: *app
+    command: ["python", "-m", "integrations.crm_standin", "--host", "0.0.0.0", "--port", "8070"]
+    user: "1000:1000"                    # the image's app user owns the volume's folder
+    environment:
+      CRM_STANDIN_DB: /home/app/crm/crm.sqlite
+      CRM_STANDIN_TOKEN: ${CRM_STANDIN_TOKEN:-}
+    volumes:
+      - crm-standin-data:/home/app/crm
+    restart: unless-stopped
+
+  # Example customer tool (an MCP server) used by the "Add your tool" demo; see docs/INTEGRATION_GUIDE.md.
+  supplier-tool:
+    <<: *app
+    command: ["python", "-m", "integrations.example_supplier_tool", "--host", "0.0.0.0", "--port", "8090"]
+    volumes: []
     restart: unless-stopped
 
   mcp:
@@ -106,5 +143,6 @@ services:
     restart: "no"
 
 volumes:
+  crm-standin-data:
   mssql-data:
   postgres-data:

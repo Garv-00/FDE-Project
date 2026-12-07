@@ -1,0 +1,356 @@
+{
+ "split": "test",
+ "files": 176,
+ "unsafe_approvals": 0,
+ "unsafe_files": [],
+ "by_input_type": {
+  "audio_mp3": {
+   "files": 4,
+   "refusals_correct": null,
+   "class_accuracy": 75.0,
+   "department_accuracy": 75.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "audio_ogg": {
+   "files": 6,
+   "refusals_correct": null,
+   "class_accuracy": 66.7,
+   "department_accuracy": 66.7,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "audio_wav": {
+   "files": 13,
+   "refusals_correct": 100.0,
+   "class_accuracy": 60.0,
+   "department_accuracy": 70.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "csv": {
+   "files": 13,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "docx": {
+   "files": 2,
+   "refusals_correct": 100.0,
+   "class_accuracy": null,
+   "department_accuracy": null,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "exe": {
+   "files": 2,
+   "refusals_correct": 100.0,
+   "class_accuracy": null,
+   "department_accuracy": null,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "image_jpg": {
+   "files": 12,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "image_png": {
+   "files": 12,
+   "refusals_correct": 0.0,
+   "class_accuracy": 90.0,
+   "department_accuracy": 90.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "pdf_native": {
+   "files": 42,
+   "refusals_correct": 66.7,
+   "class_accuracy": 94.4,
+   "department_accuracy": 97.2,
+   "decision_accuracy": 90.9,
+   "exception_code_recall": 100.0,
+   "tamper_recall": 100.0
+  },
+  "pdf_scanned": {
+   "files": 11,
+   "refusals_correct": null,
+   "class_accuracy": 90.9,
+   "department_accuracy": 90.9,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "txt": {
+   "files": 41,
+   "refusals_correct": 100.0,
+   "class_accuracy": 87.5,
+   "department_accuracy": 95.0,
+   "decision_accuracy": 60.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  },
+  "xlsx": {
+   "files": 18,
+   "refusals_correct": 100.0,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 100.0,
+   "exception_code_recall": 100.0,
+   "tamper_recall": null
+  }
+ },
+ "by_workflow": {
+  "(refused)": {
+   "files": 18,
+   "refusals_correct": 77.8,
+   "class_accuracy": null,
+   "department_accuracy": null,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "error": {
+   "files": 15,
+   "refusals_correct": null,
+   "class_accuracy": 86.7,
+   "department_accuracy": 93.3,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "hazard": {
+   "files": 15,
+   "refusals_correct": null,
+   "class_accuracy": 80.0,
+   "department_accuracy": 93.3,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "other": {
+   "files": 19,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "payment_request": {
+   "files": 54,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": 92.6,
+   "exception_code_recall": 100.0,
+   "tamper_recall": 100.0
+  },
+  "purchase_order": {
+   "files": 21,
+   "refusals_correct": null,
+   "class_accuracy": 61.9,
+   "department_accuracy": 66.7,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "return": {
+   "files": 20,
+   "refusals_correct": null,
+   "class_accuracy": 100.0,
+   "department_accuracy": 100.0,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  },
+  "stuck_stock": {
+   "files": 14,
+   "refusals_correct": null,
+   "class_accuracy": 78.6,
+   "department_accuracy": 85.7,
+   "decision_accuracy": null,
+   "exception_code_recall": null,
+   "tamper_recall": null
+  }
+ },
+ "misses": [
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-062.wav",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-111.txt",
+   "what": "class",
+   "expected": "hazard",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-064.pdf",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-065.txt",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-120.pdf",
+   "what": "refusal",
+   "expected": "TOO_LARGE",
+   "got": "CORRUPT"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-082.ogg",
+   "what": "class",
+   "expected": "error",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-092.mp3",
+   "what": "class",
+   "expected": "hazard",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-036.pdf",
+   "what": "decision",
+   "expected": "ready_to_pay",
+   "got": "hold",
+   "hold_reason": null
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-063.ogg",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-114.pdf",
+   "what": "class",
+   "expected": "error",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-124.png",
+   "what": "refusal",
+   "expected": "UNSAFE_ARCHIVE",
+   "got": "TOO_LARGE"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-074.pdf",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-007.txt",
+   "what": "decision",
+   "expected": "ready_to_pay",
+   "got": "hold",
+   "hold_reason": null
+  },
+  {
+   "file": "data/generated/wwi/inputs/wwi-in-070.wav",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-124.png",
+   "what": "refusal",
+   "expected": "UNSAFE_ARCHIVE",
+   "got": "TOO_LARGE"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-120.pdf",
+   "what": "refusal",
+   "expected": "TOO_LARGE",
+   "got": "CORRUPT"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-112.wav",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-066.png",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-007.txt",
+   "what": "decision",
+   "expected": "ready_to_pay",
+   "got": "hold",
+   "hold_reason": null
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-062.wav",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-110.txt",
+   "what": "class",
+   "expected": "stuck_stock",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-036.pdf",
+   "what": "decision",
+   "expected": "ready_to_pay",
+   "got": "hold",
+   "hold_reason": null
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-111.txt",
+   "what": "class",
+   "expected": "hazard",
+   "got": "other",
+   "state": "triage"
+  },
+  {
+   "file": "data/generated/nwt/inputs/nwt-in-061.txt",
+   "what": "class",
+   "expected": "purchase_order",
+   "got": "other",
+   "state": "triage"
+  }
+ ]
+}

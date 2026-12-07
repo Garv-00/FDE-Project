@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from plan_dataset import INTENDED
+from datagen.plan_dataset import INTENDED
 
 MIN_PER_EXCEPTION = 10
 
