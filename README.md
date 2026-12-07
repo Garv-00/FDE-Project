@@ -211,4 +211,4 @@ Similarly, a semantic retriever implements the `Retriever` protocol in `retrieva
 - Search is keyword-based (Postgres full-text), with no synonyms or semantic matching.
 - Uploads are timestamped on arrival. Samples keep their generated arrival times.
 
-See `docs/PLAN.md` for scope, decisions and the assumptions log.
+See `docs/ARCHITECTURE.md` for how the system is built and `docs/REPORT.md` for what was verified.

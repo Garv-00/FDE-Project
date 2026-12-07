@@ -41,3 +41,9 @@ htmlcov/
 .vscode/
 .DS_Store
 *.log
+
+# Internal planning notes (kept locally, not published)
+docs/PLAN.md
+docs/DISCOVERY.md
+docs/competitor_teardown.md
+docs/dataset_decision_memo.md
