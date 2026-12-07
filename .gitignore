@@ -2,10 +2,6 @@
 __pycache__/
 venv/
 .venv/
-# Understand-Anything scratch (graph + meta are committed)
-.ua/intermediate/
-.ua/tmp/
-.ua/.trash-*
 
 # Large source downloads (reproducible via scripts/setup_wwi.sh)
 data/source/wwi/
@@ -22,3 +18,26 @@ data/inbox/
 
 # Local speech model (downloaded on first use / at image build)
 data/models/
+
+# AI assistant tooling (knowledge graph, skills) - not part of the product
+.ua/
+.understand-anything/
+.agents/
+.claude/
+skills-lock.json
+
+# Generated eval reports (re-create with: python -m datagen.eval_inputs)
+data/eval/inputs/report_*.json
+
+# Python / test caches, editors, OS, logs
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+*.log
