@@ -6,7 +6,6 @@ crm_link, so unchanged records are not sent again, and a failed sync can simply 
 
 import hashlib
 import json
-import os
 from typing import Protocol
 
 from services.runtime import AppError, Ctx
@@ -43,10 +42,9 @@ class StandInCrm:
 
 
 def make_crm(settings) -> CrmConnector:
-    token = os.environ.get("CRM_STANDIN_TOKEN")
-    if not token:
+    if not settings.crm_standin_token:
         raise AppError("CONFLICT", "No CRM is configured (CRM_STANDIN_TOKEN is not set in .env).")
-    return StandInCrm(os.environ.get("CRM_STANDIN_URL", "http://127.0.0.1:8070"), token)
+    return StandInCrm(settings.crm_standin_url, settings.crm_standin_token.get_secret_value())
 
 
 def _records(ctx: Ctx):

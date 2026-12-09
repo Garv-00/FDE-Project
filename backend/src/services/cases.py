@@ -8,8 +8,7 @@ which revokes approvals that no longer match the checks they were given on."""
 
 import hashlib
 import json
-from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
@@ -19,7 +18,7 @@ from core.policy import CODES
 from core.models import Severity
 from services import events
 from services.runtime import AppError, Ctx
-from workflow.definitions import AUDIT, CLASSES, SYSTEM, WORKFLOWS, T, Workflow
+from workflow.definitions import CLASSES, CLOSE, SYSTEM, WORKFLOWS, T, Workflow
 
 SOD_WORK_ACTIONS = ("correct", "waive", "dispute", "resolve_dispute", "confirm_form", "reclassify", "retry", "reopen", "reject",
                     "goods_confirmed")
@@ -53,7 +52,7 @@ def open_case(conn, tenant: str, document_id: str, sha256: str, klass: dict, tit
         (tenant, cid, document_id, w.name, w.department, w.priority, due, title[:200], klass["confidence"], klass["signals"],
          supplier_id, amount, currency)).fetchone()
     if row:
-        _event(conn, tenant, cid, actor, actor_kind, "received", None, "received", None,
+        record_event(conn, tenant, cid, actor, actor_kind, "received", None, "received", None,
                {"document_id": document_id, "class": klass})
         events.emit(conn, tenant, "case.entered", cid, f"enter:{cid}:1", {"state": "received", "version": 1})
     return cid
@@ -96,14 +95,14 @@ def live_approval(conn, case_id: str, kind: str) -> dict | None:
 
 
 # ---------------- the one way a case changes state ----------------
-def _event(conn, tenant, case_id, actor, actor_kind, action, from_state, to_state, reason, data):
+def record_event(conn, tenant, case_id, actor, actor_kind, action, from_state, to_state, reason, data):
     conn.execute("insert into case_event (tenant_id, case_id, actor, actor_kind, action, from_state, to_state, reason, data,"
                  " prev_hash, hash) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,'','')",
                  (tenant, case_id, actor, actor_kind, action, from_state, to_state, reason,
                   Jsonb(json.loads(json.dumps(data or {}, default=str)))))
 
 
-def _guard(conn, case: dict, t: T, p, data: dict) -> None:
+def check_guards(conn, case: dict, t: T, p, data: dict) -> None:
     w = wf(case)
     for g in t.guards:
         if g == "human" and not p.human:
@@ -177,7 +176,7 @@ def _apply(conn, case: dict, t: T, actor: str, actor_kind: str, reason: str | No
     conn.execute("update case_file set state = %s, version = %s, updated_at = now(), "
                  "hold_reason = case when %s = 'on_hold' then %s else null end where case_id = %s",
                  (t.dst, version, t.dst, reason, cid))
-    _event(conn, tenant, cid, actor, actor_kind, t.action, frm, t.dst, reason, data)
+    record_event(conn, tenant, cid, actor, actor_kind, t.action, frm, t.dst, reason, data)
     # Tasks follow the state: the old state's tasks close, the new state's task opens for its department.
     conn.execute("update task set status = case when %s = 'system' then 'cancelled' else 'done' end, done_at = now(), "
                  "done_by = %s, note = %s where case_id = %s and status = 'open'",
@@ -209,7 +208,8 @@ def _open_task(conn, case: dict) -> None:
         return
     w = wf(case)
     dept, title, role = spec[0] or w.department, spec[1], spec[2] or w.owner_role
-    if case["state"] == "resolved" and w.name == "hazard":
+    close = w.get(case["state"], "close")
+    if close is not None and close.by == CLOSE:  # only a manager may close: they get the task
         role = "manager"
     priority = case["priority"]
     due = datetime.now(UTC) + timedelta(hours=w.sla_hours if priority != "critical" else 4)
@@ -239,7 +239,7 @@ def revoke_approvals(conn, case: dict, reason: str) -> int:
     p = conn.execute("update payment set status = 'cancelled', reason = %s, decided_at = now(), decided_by = 'system' "
                      "where case_id = %s and status = 'queued'", (reason, case["case_id"])).rowcount
     if n or p:
-        _event(conn, case["tenant_id"], case["case_id"], "system", "system", "approval_revoked", case["state"], case["state"],
+        record_event(conn, case["tenant_id"], case["case_id"], "system", "system", "approval_revoked", case["state"], case["state"],
                reason, {"approvals_revoked": n, "payments_cancelled": p})
     return n
 
@@ -271,27 +271,25 @@ def act(ctx: Ctx, case_id: str, action: str, reason: str | None = None, version:
         raise AppError("VALIDATION_ERROR", f"'{t.label or action}' needs a reason.")
     if reason and len(reason) > REASON_MAX:
         raise AppError("VALIDATION_ERROR", f"Reason is longer than {REASON_MAX} characters.")
-    _guard(conn, case, t, p, data)
+    check_guards(conn, case, t, p, data)
     kind = "human" if p.human else p.kind
 
     pre = PRE_ACTIONS.get(action)
     if pre:
         data = pre(conn, case, p, reason, data) or data
     new = _apply(conn, case, t, p.principal, kind, reason, data)
-    post = POST_ACTIONS.get(action)
-    if post:
-        post(conn, new, p, reason, data)
     return {"case_id": case_id, "action": action, "from_state": case["state"], "state": new["state"], "version": new["version"]}
 
 
 def _pre_correct(conn, case, p, reason, data):
     field, value = data.get("field"), data.get("value")
     allowed = INVOICE_FIELDS | {f"bank.{k}" for k in ("number", "swift", "account_name")}
-    if case["workflow"] in ("stuck_stock", "error", "hazard"):
+    ticket = wf(case).kind == "ticket"
+    if ticket:
         allowed = TICKET_FIELDS
     if field not in allowed:
         raise AppError("VALIDATION_ERROR", f"Field {field!r} cannot be corrected here. Allowed: {', '.join(sorted(allowed))}.")
-    if field in INVOICE_FIELDS | {"bank.number", "bank.swift", "bank.account_name"} and case["workflow"] not in TICKET_WORKFLOWS:
+    if field in INVOICE_FIELDS | {"bank.number", "bank.swift", "bank.account_name"} and not ticket:
         fields = effective_fields(conn, case)
         trial = dict(fields)
         if field.startswith("bank."):
@@ -368,12 +366,10 @@ def _pre_reopen(conn, case, p, reason, data):
     revoke_approvals(conn, case, f"Reopened by {p.principal}: {reason}")
 
 
-TICKET_WORKFLOWS = ("stuck_stock", "error", "hazard")
 PRE_ACTIONS = {"correct": _pre_correct, "waive": _pre_waive, "reclassify": _pre_reclassify,
                "audit_approve": _pre_decision("audit", "approved"), "audit_reject": _pre_decision("audit", "rejected"),
                "audit_return": _pre_decision("audit", "returned"), "po_approve": _pre_decision("po_approval", "approved"),
                "release_payment": _pre_release, "reject_payment": _pre_reject_payment, "reopen": _pre_reopen}
-POST_ACTIONS: dict = {}
 
 
 def evidence_hash(f: dict) -> str:
@@ -390,16 +386,9 @@ def assign(ctx: Ctx, case_id: str, user_id: str | None, version: int | None = No
     if user_id and not ctx.conn.execute("select 1 from app_user where user_id = %s and active", (user_id,)).fetchone():
         raise AppError("VALIDATION_ERROR", f"No active user {user_id!r} in this tenant.")
     ctx.conn.execute("update case_file set owner = %s, version = version + 1, updated_at = now() where case_id = %s", (user_id, case_id))
-    _event(ctx.conn, case["tenant_id"], case_id, ctx.p.principal, "human" if ctx.p.human else ctx.p.kind, "assign",
+    record_event(ctx.conn, case["tenant_id"], case_id, ctx.p.principal, "human" if ctx.p.human else ctx.p.kind, "assign",
            case["state"], case["state"], None, {"owner": user_id})
     if user_id:
         notify(ctx.conn, case["tenant_id"], f"user:{user_id}", case_id, f"Assigned to you: {case['title']}")
     return {"case_id": case_id, "owner": user_id, "version": case["version"] + 1}
 
-
-def to_json(v):
-    if isinstance(v, (datetime, date)):
-        return v.isoformat()
-    if isinstance(v, Decimal):
-        return str(v)
-    return v

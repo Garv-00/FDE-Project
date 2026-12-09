@@ -15,6 +15,7 @@ from decimal import Decimal
 from openpyxl import Workbook, load_workbook
 from psycopg.types.json import Jsonb
 
+from core.models import last4
 from services.runtime import AppError, Ctx
 
 FORMULA = re.compile(r"^[=+\-@\t\r]")
@@ -130,12 +131,24 @@ def import_preview(ctx: Ctx, entity: str, filename: str, data: bytes) -> dict:
     missing = [c for c in ENTITIES[entity]["required"] if c not in header]
     if missing:
         raise AppError("VALIDATION_ERROR", f"Missing columns: {', '.join(missing)}. Expected: {', '.join(cols)}.")
-    current = _current(ctx, entity)
-    rows, key = [], ENTITIES[entity]["key"]
+    records = []
     for n, values in enumerate(it, start=2):
         if n > MAX_ROWS + 1:
             raise AppError("VALIDATION_ERROR", f"More than {MAX_ROWS} rows; split the file.")
-        data_row = {c: _norm(values[header.index(c)]) if c in header and header.index(c) < len(values) else None for c in cols}
+        records.append({c: values[header.index(c)] if c in header and header.index(c) < len(values) else None for c in cols})
+    return preview_rows(ctx, entity, filename, records)
+
+
+def preview_rows(ctx: Ctx, entity: str, filename: str, records: list[dict], start: int = 2) -> dict:
+    """An import preview (nothing saved to the records yet) from rows of {column: value}: an Excel file, or a
+    company's own system (services/sources.py). Row numbers count from `start` (2 = first row under the header)."""
+    if len(records) > MAX_ROWS:
+        raise AppError("VALIDATION_ERROR", f"More than {MAX_ROWS} rows; split the import.")
+    cols = ENTITIES[entity]["columns"]
+    current = _current(ctx, entity)
+    rows, key = [], ENTITIES[entity]["key"]
+    for n, rec in enumerate(records, start=start):
+        data_row = {c: _norm(rec.get(c)) for c in cols}
         if not any(data_row.values()):
             continue
         if str(data_row.get("bank_number") or "").startswith("*"):
@@ -224,8 +237,7 @@ def pending_supplier_changes(ctx: Ctx) -> dict:
     rows = ctx.conn.execute("select id, supplier_id, before, after, actor, source, ts from supplier_change where status = 'pending' order by id").fetchall()
     def mask(p):
         if p and (p.get("bank") or {}).get("number"):
-            n = str(p["bank"]["number"])
-            p = {**p, "bank": {**p["bank"], "number": "*" * max(0, len(n) - 4) + n[-4:]}}
+            p = {**p, "bank": {**p["bank"], "number": last4(p["bank"]["number"])}}
         return p
     return {"items": [{**r, "before": mask(r["before"]), "after": mask(r["after"]), "ts": r["ts"].isoformat(),
                        "new_supplier": r["before"] is None} for r in rows]}

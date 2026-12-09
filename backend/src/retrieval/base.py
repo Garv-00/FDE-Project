@@ -25,7 +25,7 @@ class Retriever(Protocol):
                supplier_id: str | None = None) -> list[Passage]: ...
 
 
-def make_retriever(name: str, settings=None) -> Retriever:
+def make_retriever(name: str, settings) -> Retriever:
     from retrieval.hybrid import HybridRetriever
     from retrieval.keyword import KeywordRetriever
 
@@ -33,5 +33,6 @@ def make_retriever(name: str, settings=None) -> Retriever:
         return KeywordRetriever()
     if name == "hybrid":
         from retrieval.embeddings import make_embedder
-        return HybridRetriever(make_embedder(settings) if settings is not None else None)
+        from retrieval.vectors import make_vectors
+        return HybridRetriever(make_embedder(settings), make_vectors(settings))
     raise ValueError(f"unknown retriever {name!r} (available: ['hybrid', 'keyword'])")

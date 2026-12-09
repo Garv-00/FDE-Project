@@ -16,3 +16,22 @@ grant execute on function claim_events(int, int) to assurance_app;
 -- Agents and knowledge layer (0005): embeddings and turns are insert-only; a conversation's title/updated_at change.
 grant select, insert on chunk_embedding, conversation_turn to assurance_app;
 grant select, insert, update on conversation to assurance_app;
+-- Company data sources (0007): administrators add, change and remove them.
+grant select, insert, update, delete on data_source to assurance_app;
+
+-- Hosted Postgres (Supabase) exposes the public schema through its REST API to the anon/authenticated roles, and grants
+-- them every new table by default. This app never uses that API: take everything away from those roles, every run.
+do $$
+declare r text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select from pg_roles where rolname = r) then
+      execute format('revoke all on all tables in schema public from %I', r);
+      execute format('revoke all on all sequences in schema public from %I', r);
+      execute format('revoke all on all functions in schema public from %I', r);
+      execute format('alter default privileges in schema public revoke all on tables from %I', r);
+      execute format('alter default privileges in schema public revoke all on sequences from %I', r);
+      execute format('alter default privileges in schema public revoke all on functions from %I', r);
+    end if;
+  end loop;
+end $$;

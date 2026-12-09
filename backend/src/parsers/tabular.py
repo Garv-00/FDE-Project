@@ -6,7 +6,7 @@ A key/value row ("Invoice Number", "INV-1") stays two cells: the extractor reads
 
 XLSX safety: cached values only (formulas are never evaluated), archive size/entry/ratio limits checked before
 opening (zip bombs), sheet/row/column limits, encrypted and legacy (.xls) Office files refused with a reason.
-Register before parsers.text (CSV text would otherwise be read as plain text); see parsers.text.PLUGIN_ORDER."""
+Register before parsers.text (CSV text would otherwise be read as plain text); see Settings.parser_plugins."""
 
 import codecs
 import csv

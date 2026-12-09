@@ -1,10 +1,6 @@
-"""Embedding providers for vector search. Chosen by EMBEDDING_PROVIDER; "none" (default) means keyword search only.
-
-  ollama  local Ollama server, POST {base}/api/embed  (free; e.g. `ollama pull nomic-embed-text`)
-  openai  any OpenAI-compatible POST {base}/embeddings with an API key (OpenAI, Voyage-compatible gateways, vLLM, ...)
-
-Every provider: batch in, one float list per text out, a timeout, and EmbeddingUnavailable on any failure so callers
-fall back to keyword search instead of failing the request."""
+"""Embeddings for vector search: the cloud model in config/ai.yaml (services.embeddings, OpenAI-compatible
+POST {base}/embeddings). EMBEDDING_PROVIDER=none (default) or a missing key means keyword search only.
+Every failure raises EmbeddingUnavailable so callers fall back to keyword search instead of failing the request."""
 
 import httpx
 
@@ -13,19 +9,6 @@ from settings import Settings
 
 class EmbeddingUnavailable(Exception):
     pass
-
-
-class OllamaEmbedder:
-    def __init__(self, base_url: str, model: str):
-        self.base, self.model = base_url.rstrip("/"), model
-
-    def embed(self, texts: list[str], timeout: float = 60) -> list[list[float]]:
-        try:
-            r = httpx.post(f"{self.base}/api/embed", json={"model": self.model, "input": texts}, timeout=timeout)
-            r.raise_for_status()
-            return r.json()["embeddings"]
-        except (httpx.HTTPError, KeyError, ValueError) as e:
-            raise EmbeddingUnavailable(f"ollama embeddings failed: {type(e).__name__}") from None
 
 
 class OpenAICompatibleEmbedder:
@@ -44,17 +27,13 @@ class OpenAICompatibleEmbedder:
 
 def make_embedder(s: Settings):
     """The configured embedder, or None (keyword search only)."""
-    kind = s.embedding_provider.lower()
-    if kind == "none" or not s.embedding_model:
+    if s.embedding_provider.lower() == "none":
         return None
-    if kind == "ollama":
-        return OllamaEmbedder(s.embedding_base_url or "http://127.0.0.1:11434", s.embedding_model)
-    if kind == "openai":
-        if s.embedding_api_key is None:
-            return None  # no key yet: keyword only (the docs say which key to add)
-        return OpenAICompatibleEmbedder(s.embedding_base_url or "https://api.openai.com/v1", s.embedding_model,
-                                        s.embedding_api_key.get_secret_value())
-    raise ValueError(f"unknown EMBEDDING_PROVIDER {s.embedding_provider!r} (none | ollama | openai)")
+    import ai
+
+    e = ai.config()["services"]["embeddings"]
+    k = ai.key(e["key_env"])
+    return OpenAICompatibleEmbedder(e["base_url"], e["model"], k) if k else None
 
 
 def literal(v: list[float]) -> str:

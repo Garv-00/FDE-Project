@@ -1,0 +1,97 @@
+# Everything AI is configured here, not in code: providers, model chains (with fallbacks), the agents, their tools
+# and the data the agents may query. Change this file to swap models, add an agent or expose a table; no code change.
+# Keys are read from the environment / .env by the names in key_env (never stored here). key_env may list several
+# names: when a key times out, is rate-limited or fails, the next key is tried before the next model.
+
+providers:            # OpenAI-compatible chat endpoints (all cloud; nothing runs or downloads locally)
+  gemini:     {base_url: https://generativelanguage.googleapis.com/v1beta/openai, key_env: GEMINI_API_KEY}
+  groq:       {base_url: https://api.groq.com/openai/v1, key_env: [GROQ_API_KEY, GROQ_API_KEY_2, GROQ_API_KEY_3]}  # fallback keys, in order
+  cerebras:   {base_url: https://api.cerebras.ai/v1, key_env: CEREBRAS_API_KEY}
+  openrouter: {base_url: https://openrouter.ai/api/v1, key_env: OPEN_ROUTER_API}
+
+# Model tiers: tried in order; a rate-limited or failing model is skipped for a cool-down and the next one answers.
+tiers:
+  big:     # the orchestrator: plans, writes the workers' instructions, checks results, decides what to recommend
+    - {provider: gemini, model: gemini-pro-latest, options: {reasoning_effort: low}}
+    - {provider: gemini, model: gemini-flash-latest, options: {reasoning_effort: low}}
+    - {provider: groq, model: openai/gpt-oss-120b, options: {reasoning_effort: low}}
+    - {provider: cerebras, model: gpt-oss-120b, options: {reasoning_effort: low}}
+    - {provider: openrouter, model: "nvidia/nemotron-3-ultra-550b-a55b:free"}
+  small:   # worker agents: pick tools, fill arguments, read results
+    - {provider: groq, model: openai/gpt-oss-20b, options: {reasoning_effort: low}}
+    - {provider: groq, model: qwen/qwen3.8-27b}
+    - {provider: cerebras, model: qwen-3.8-27b}
+    - {provider: gemini, model: gemini-flash-lite-latest}
+    - {provider: openrouter, model: "google/gemma-4-31b-it:free"}
+
+services:
+  guard:        # prompt-injection screen on every question (probability 0..1); code rules always run as well
+    models: [{provider: groq, model: meta-llama/llama-prompt-guard-2-86m}]
+    threshold: 0.8
+  ocr:          # scanned pages and images: vision models, tried in order (same format as the tiers)
+    models:
+      - {provider: gemini, model: gemini-flash-lite-latest, timeout: 40}
+      - {provider: groq, model: qwen/qwen3.8-27b, timeout: 40}
+      - {provider: openrouter, model: "nvidia/nemotron-3.5-super-vl:free", timeout: 90}
+  transcription:  # audio files (address and keys from the provider above)
+    provider: groq
+    models: [whisper-large-v3-turbo, whisper-large-v3]
+  embeddings:   # vector search; one model only (vectors of different models cannot be compared)
+    base_url: https://api.voyageai.com/v1
+    key_env: VOYAGE_API_KEY
+    model: voyage-4-lite
+  vectors:      # where embeddings are stored and searched when VECTOR_STORE=pinecone (default pgvector: in Postgres)
+    provider: pinecone
+    host: https://clearledger-chunks-fen3o12.svc.aped-4627-b74a.pinecone.io   # index clearledger-chunks, 1024 dim, cosine
+    key_env: PINECONE_API_KEY
+
+# Worker agents. The orchestrator sees these descriptions and decides who does what; each agent may call only the
+# tools listed for it (checked in code before every call; nothing in a question or document can widen it).
+agents:
+  audit:
+    title: Audit agent
+    tier: small
+    description: Case status, checks, findings and history; why a case is where it is and what is blocking it.
+    tools: [case_status, case_search, query_data, data_catalog]
+  procurement:
+    title: Procurement agent
+    tier: small
+    description: Purchase orders vs goods received, supplier master data, contract terms and sanctions screening.
+    tools: [po_status, supplier_info, sanctions_check, contract_terms]
+  payments:
+    title: Payments agent
+    tier: small
+    description: Audited payments waiting for release, what is due when, and payment history.
+    tools: [payments_due, case_search, query_data, data_catalog]
+  knowledge:
+    title: Knowledge agent
+    tier: small
+    description: Company policies and ingested documents (contracts, invoices, letters), with file and page citations.
+    tools: [search_documents, policy_lookup]
+  data:
+    title: Data agent
+    tier: big
+    description: Answers any question about the records (counts, totals, lists, comparisons) by reading the data catalog and running read-only queries.
+    tools: [data_catalog, query_data]
+
+# What agents may recommend. A recommendation is shown to a person with its evidence; only a person acts on it.
+recommendation_actions: [approve, reject, return_to_clerk, hold, request_information, release_payment, investigate]
+
+# Data the agents may query (read-only, the caller's company only). "*" = all columns; a list = only those columns.
+# Bank account numbers (supplier.profile, supplier_change) are deliberately not exposed.
+data:
+  max_rows: 50
+  timeout_ms: 5000
+  tables:
+    case_file: "*"
+    case_event: [case_id, ts, actor, actor_kind, action, from_state, to_state, reason]
+    check_run: [case_id, run_no, trigger, recommendation, findings, checks_performed, ts]
+    task: "*"
+    approval: [case_id, kind, decision, actor, reason, ts, revoked_at, revoked_reason]
+    waiver: [case_id, code, actor, reason, ts, revoked_at]
+    correction: [case_id, field, old_value, new_value, actor, reason, ts]
+    payment: "*"
+    supplier: [supplier_id, erp_supplier_id, name, onboarded]
+    invoice: [invoice_id, supplier_id, kind, fields, missing_fields]
+    contract: "*"
+    document: [document_id, filename, mime, received_at, doc_type, supplier_id, contract_id, page_count]

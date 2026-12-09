@@ -6,8 +6,9 @@ import dataclasses
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from core.models import last4
 from services import cases as C
-from services.queries import UNTRUSTED, _iso
+from services.queries import UNTRUSTED, iso
 from services.runtime import AppError, Ctx
 from workflow.definitions import DEPARTMENTS, SYSTEM, WORKFLOWS
 
@@ -26,7 +27,7 @@ def _mask_bank(v):
     """Account numbers are shown as the last 4 digits only; the bank check itself runs in code on the full value."""
     import re
     if isinstance(v, dict):
-        return {k: (("*" * max(0, len(str(x)) - 4) + str(x)[-4:]) if k == "number" and x else x) for k, x in v.items()}
+        return {k: last4(x) if k == "number" and x else x for k, x in v.items()}
     if isinstance(v, str):
         return re.sub(r"\d{6,}", lambda m: "*" * (len(m[0]) - 4) + m[0][-4:], v)
     return v
@@ -100,7 +101,7 @@ def get_case(ctx: Ctx, case_id: str) -> dict:
         if role_ok:  # evaluate the same guards act() will (data-dependent ones excepted) so the UI can say why in advance
             try:
                 with conn.transaction():
-                    C._guard(conn, case, dataclasses.replace(t, guards=tuple(g for g in t.guards if g != "soft_only")), p, {})
+                    C.check_guards(conn, case, dataclasses.replace(t, guards=tuple(g for g in t.guards if g != "soft_only")), p, {})
             except AppError as e:
                 blocked = str(e)
         actions.append({"action": t.action, "label": t.label, "needs_reason": t.reason, "permitted": role_ok and blocked is None,
@@ -112,7 +113,7 @@ def get_case(ctx: Ctx, case_id: str) -> dict:
                                          "state_meaning": w.states.get(case["state"]), "states": w.states,
                                          "exit_conditions": w.exit_conditions, "required_checks": list(w.required_checks)},
         "actions": actions,
-        "document": _iso(doc, "received_at"),
+        "document": iso(doc, "received_at"),
         "segments": _segments(conn, case["document_id"]),
         "extraction": ({"fields": _masked(inv["extraction"]["fields"]),
                         "provenance": {k: ({**v, "value": _mask_bank(v.get("value"))} if k == "bank" and isinstance(v, dict) else v)

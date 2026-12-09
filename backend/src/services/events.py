@@ -31,12 +31,11 @@ def handler(event_type: str):
     return deco
 
 
-def emit(conn, tenant_id: str, type_: str, case_id: str | None, idem_key: str, payload: dict | None = None,
-         delay_s: float = 0) -> bool:
+def emit(conn, tenant_id: str, type_: str, case_id: str | None, idem_key: str, payload: dict | None = None) -> bool:
     row = conn.execute(
         "insert into event (tenant_id, type, case_id, idem_key, payload, available_at) "
-        "values (%s,%s,%s,%s,%s, now() + make_interval(secs => %s)) on conflict (tenant_id, idem_key) do nothing returning id",
-        (tenant_id, type_, case_id, idem_key, Jsonb(payload or {}), delay_s)).fetchone()
+        "values (%s,%s,%s,%s,%s, now()) on conflict (tenant_id, idem_key) do nothing returning id",
+        (tenant_id, type_, case_id, idem_key, Jsonb(payload or {}))).fetchone()
     return row is not None
 
 

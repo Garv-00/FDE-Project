@@ -16,7 +16,7 @@ if ! grep -q '^DEMO_PASSWORD=' .env; then
 fi
 grep -q '^CRM_STANDIN_TOKEN=' .env || echo "CRM_STANDIN_TOKEN=$(rand 24)" >> .env
 export APP_UID="$(id -u)" APP_GID="$(id -g)"
-docker compose up --build -d
+COMPOSE_PROFILES=localdb docker compose up --build -d
 echo
 echo "Starting. Open http://127.0.0.1:${API_PORT:-8000}  (company: wwi or nwt)"
 echo "Demo users: clerk, auditor, payments, manager, admin, admin2, warehouse, procurement, safety, finops"

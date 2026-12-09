@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from psycopg.types.json import Jsonb
 
+from core.models import last4
 from services import cases as C
 
 UNCERTAIN_BELOW = 0.90
@@ -20,11 +21,6 @@ FORMS = {
     "error": ("issue_ticket", "Issue ticket"),
     "hazard": ("incident_report", "Safety incident report"),
 }
-
-
-def _mask(n):
-    n = str(n or "")
-    return ("*" * max(0, len(n) - 4)) + n[-4:] if n else None
 
 
 def _due(f):
@@ -47,7 +43,7 @@ SPECS = {
         ("total", "Total", True, "total", None),
         ("payment_terms_days", "Payment terms (days)", False, "payment_terms_days", None),
         ("due_date", "Due date", False, lambda x: _due(x["fields"]), ("invoice_date", "payment_terms_days")),
-        ("bank_account", "Remit-to account", True, lambda x: _mask((x["fields"].get("bank") or {}).get("number")), ("bank",)),
+        ("bank_account", "Remit-to account", True, lambda x: last4((x["fields"].get("bank") or {}).get("number")) or None, ("bank",)),
         ("cost_centre", "Department", True, lambda x: x["case"]["department"], ()),
     ],
     "credit_memo_request": [
@@ -93,7 +89,7 @@ def _location(x):
     return m.group(0) if m else None
 
 
-def fill(conn, case: dict, check: dict | None, actor: str = "system") -> dict | None:
+def fill(conn, case: dict, check: dict | None) -> dict | None:
     spec = FORMS.get(case["workflow"])
     if spec is None:
         return None
@@ -133,4 +129,4 @@ def fill(conn, case: dict, check: dict | None, actor: str = "system") -> dict | 
         return prev
     version = (prev["version"] + 1) if prev else 1
     return conn.execute("insert into form (tenant_id, case_id, form_type, version, fields, status, actor) values (%s,%s,%s,%s,%s,%s,%s)"
-                        " returning *", (case["tenant_id"], case["case_id"], form_type, version, Jsonb(out), status, actor)).fetchone()
+                        " returning *", (case["tenant_id"], case["case_id"], form_type, version, Jsonb(out), status, "system")).fetchone()

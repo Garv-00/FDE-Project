@@ -8,13 +8,11 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
-# OCR models are fetched once here (build time), never at request time.
-RUN python -c "from rapidocr import RapidOCR; RapidOCR(params={'Global.use_cls': False})"
-# Local speech-to-text model, also fetched once at build time (no audio leaves the machine).
-ENV AUDIO_MODEL_DIR=/opt/models/whisper
-RUN python -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8', download_root='/opt/models/whisper')"
+# No models in the image: OCR, transcription, embeddings and language models are cloud APIs (config/ai.yaml).
 COPY scripts ./scripts
 COPY config ./config
+# Reference files only (see .dockerignore); a local run mounts the full data/ over it.
+COPY data ./data
 RUN useradd --create-home --uid 1000 app
 USER app
 RUN mkdir -p /home/app/crm   # CRM stand-in data (named volume; owned by app)

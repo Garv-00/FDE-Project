@@ -1,5 +1,5 @@
-"""Image parser plugins (PNG, JPEG, TIFF, WEBP): every page is OCR'd with the PDF plugin's OCR worker (RapidOCR in a
-subprocess with a time limit). A multi-frame TIFF is one page per frame; other formats use their first frame.
+"""Image parser plugins (PNG, JPEG, TIFF, WEBP): every page is OCR'd with the PDF plugin's cloud OCR (with a time
+limit). A multi-frame TIFF is one page per frame; other formats use their first frame.
 Decompression bombs, corrupt and oversized images are refused with a reason. `metadata(data)` returns the EXIF
 facts (software, dates, camera) a later authenticity check can use."""
 
@@ -11,7 +11,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from ingest.errors import IngestError
 from ingest.registry import Limits, register
 from ingest.schema import ParsedDocument, Segment
-from parsers.pdf import OCR_VERSION, _ocr
+from parsers.pdf import OCR_VERSION, ocr
 
 MAX_PIXELS = 50_000_000  # per frame; far above any scan (A4 at 600 dpi is ~35 Mpx)
 OCR_SIDE = 3000          # longer side sent to OCR; the recogniser downsizes larger images anyway
@@ -64,7 +64,7 @@ class ImageParser:
                 pages.append((number, frame.size, frame.tobytes()))
         except (OSError, ValueError, SyntaxError, EOFError) as e:
             raise IngestError("CORRUPT", f"The image data is damaged: {e}") from None
-        segs = [Segment(p, t, tuple(b), c) for p, t, b, c in _ocr(pages, limits.ocr_timeout_s)]
+        segs = [Segment(p, t, tuple(b), c) for p, t, b, c in ocr(pages, limits.ocr_timeout_s)]
         if not segs:
             raise IngestError("NO_TEXT", "OCR found no readable text in the image.")
         return ParsedDocument(f"{self.name}/{self.version}", self.mime, n, segs, list(range(1, n + 1)))

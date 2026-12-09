@@ -1,22 +1,20 @@
-"""Which agent may call which tool: a declared, default-deny table checked in code before every tool call.
+"""Which agent may call which tool: declared in config/ai.yaml (agents.<name>.tools), checked in code before every
+tool call, default deny.
 
-The table is the single place to review agent permissions. It sits outside the agents' prompts, so no instruction in
-a document or question can widen it (prompt injection cannot add a tool). Every tool here is read-only; agents
-never change data (they propose actions, a person takes them). To move to OPA or Cedar later, replace `authorize`.
+The list sits outside the agents' prompts, so no instruction in a question, document or model reply can widen it
+(prompt injection cannot add a tool). Every tool is read-only; agents never change data (they recommend, a person acts).
 """
 
+import ai
 from services.runtime import AppError
 
-AGENT_TOOLS: dict[str, frozenset[str]] = {
-    "audit": frozenset({"case_status", "case_search"}),
-    "procurement": frozenset({"po_status", "supplier_info", "sanctions_check", "contract_terms"}),
-    "payments": frozenset({"payments_due", "case_search"}),
-    "knowledge": frozenset({"search_documents", "policy_lookup"}),
-}
+
+def agent_tools(agent: str) -> frozenset[str]:
+    return frozenset((ai.config()["agents"].get(agent) or {}).get("tools") or ())
 
 
 def authorize(agent: str, tool: str, principal) -> None:
-    if tool not in AGENT_TOOLS.get(agent, frozenset()):
+    if tool not in agent_tools(agent):
         raise AppError("FORBIDDEN", f"Agent '{agent}' may not call tool '{tool}'.")
     if "read" not in principal.scopes:
         raise AppError("FORBIDDEN", "The caller may not read data.")

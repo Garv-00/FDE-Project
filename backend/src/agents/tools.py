@@ -145,16 +145,8 @@ def contract_terms(ctx: Ctx, supplier: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------- knowledge (search)
-# Words that say how a question is asked, not what it is about; searching for them matches every document.
-QUESTION_WORDS = {"what", "which", "who", "whom", "where", "when", "why", "how", "the", "and", "are", "was", "were", "any",
-                  "does", "did", "our", "your", "you", "can", "could", "would", "should", "about", "with", "for", "from",
-                  "this", "that", "these", "those", "there", "have", "has", "mention", "mentions", "mentioned", "say",
-                  "says", "tell", "show", "find", "list", "give", "document", "documents", "invoice", "invoices", "please"}
-
-
 def search_documents(ctx: Ctx, query: str, doc_type: str | None = None) -> list[dict]:
-    words = [w for w in re.findall(r"[A-Za-z0-9-]{3,}", query) if w.lower() not in QUESTION_WORDS]
-    terms = " OR ".join(words[:12]) or query
+    terms = " OR ".join(re.findall(r"[A-Za-z0-9-]{3,}", query)[:12]) or query  # the agent writes the key words
     hits = ctx.svc.retriever.search(ctx.conn, terms, 5, doc_type=doc_type or None)
     return [_src("document", re.sub(r"</?b>", "", h.snippet), document_id=h.document_id, filename=h.filename, page=h.page) for h in hits]
 
@@ -171,6 +163,62 @@ def policy_lookup(ctx: Ctx, query: str) -> list[dict]:
                 scored.append((score, f.name, title, sec))
     scored.sort(key=lambda x: -x[0])
     return [_src("policy", sec.strip(), filename=fn, section=title) for _, fn, title, sec in scored[:3]]
+
+
+# ---------------------------------------------------------------- any table the config exposes (read-only SQL)
+def _exposed() -> dict:
+    import ai
+    return ai.config()["data"]["tables"]
+
+
+def data_catalog(ctx: Ctx, table: str | None = None) -> list[dict]:
+    """The tables and columns agents may query, read from the database itself (so new columns appear on their own)."""
+    exposed = _exposed()
+    names = [table] if table else list(exposed)
+    if table and table not in exposed:
+        raise AppError("VALIDATION_ERROR", f"Table '{table}' is not available. Available: {', '.join(exposed)}.")
+    rows = ctx.conn.execute("select table_name, column_name, data_type from information_schema.columns where "
+                            "table_schema = 'public' and table_name = any(%s) order by table_name, ordinal_position",
+                            (names,)).fetchall()
+    out = []
+    for t in names:
+        cols = [f"{r['column_name']} ({r['data_type']})" for r in rows if r["table_name"] == t
+                and (exposed[t] == "*" or r["column_name"] in exposed[t]) and r["column_name"] != "tenant_id"]
+        out.append(_src("catalog", f"Table {t}: {', '.join(cols)}", table=t))
+    return out
+
+
+def query_data(ctx: Ctx, sql: str) -> list[dict]:
+    """One read-only SELECT over the exposed tables, as the caller's company, in a separate read-only transaction."""
+    from agents import sqlguard
+
+    cfg = __import__("ai").config()["data"]
+    exposed = _exposed()
+    cols: dict[str, set] = {}
+    for r in ctx.conn.execute("select table_name, column_name from information_schema.columns where table_schema = "
+                              "'public' and table_name = any(%s)", (list(exposed),)).fetchall():
+        cols.setdefault(r["table_name"], set()).add(r["column_name"])
+    safe = sqlguard.check(sql, exposed, cols)
+    from services.db import connect
+    from psycopg.rows import dict_row
+
+    s = ctx.svc.settings
+    with connect(s.app_dsn, s, row_factory=dict_row) as conn:
+        conn.read_only = True
+        with conn.transaction():
+            conn.execute("select set_config('app.tenant', %s, true)", (ctx.p.tenant_id,))
+            conn.execute(f"set local statement_timeout = {int(cfg['timeout_ms'])}")
+            try:
+                rows = conn.execute(f"select * from ({safe}) as q limit {int(cfg['max_rows']) + 1}").fetchall()
+            except Exception as e:  # noqa: BLE001 - a bad query is the agent's to fix: tell it what Postgres said
+                raise AppError("VALIDATION_ERROR", f"The query failed: {str(e).splitlines()[0][:300]}") from None
+    more = len(rows) > cfg["max_rows"]
+    rows = rows[:cfg["max_rows"]]
+    import json
+    out = [_src("query", f"Query returned {len(rows)}{'+' if more else ''} row(s): {sql[:300]}")]
+    out += [_src("row", json.dumps(r, default=str)[:500], case_id=r.get("case_id") if isinstance(r.get("case_id"), str) else None)
+            for r in rows[:20]]
+    return out
 
 
 S, I, B = "string", "integer", "boolean"
@@ -194,6 +242,11 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          search_documents),
     Tool("policy_lookup", "Find the company policy sections that answer a question.", {"query": (S, "Question", True)},
          policy_lookup),
+    Tool("data_catalog", "List the tables and columns you may query (call first; optionally one table).",
+         {"table": (S, "One table name", False)}, data_catalog),
+    Tool("query_data", "Run one read-only PostgreSQL SELECT over the catalog tables (your company's rows only). Use "
+         "aggregates and WHERE clauses; JSON columns use ->> . Max 50 rows.", {"sql": (S, "One SELECT statement", True)},
+         query_data),
 ]}
 
 

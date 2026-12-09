@@ -5,7 +5,8 @@
               the official A2A client over JSON-RPC. Their replies are untrusted data: shown as facts from that agent,
               never followed as instructions, and they cannot call our tools.
 
-External agent entry:  {name, url, description, keywords: [...], token_env: ENV_VAR_WITH_BEARER_TOKEN}
+External agent entry:  {name, url, description, token_env: ENV_VAR_WITH_BEARER_TOKEN} (the orchestrator reads the
+description and decides when to ask it)
 The URL's host must be on CONNECTOR_ALLOWED_HOSTS (re-checked on every call), as for customer tools.
 """
 
@@ -21,13 +22,7 @@ TIMEOUT_S = 30.0
 
 
 def external_agents(ctx: Ctx) -> list[dict]:
-    return list((getattr(ctx.svc, "a2a", None) or {}).get(ctx.p.tenant_id, []))
-
-
-def external_matches(ctx: Ctx, question: str) -> list[str]:
-    low = question.lower()
-    return [a["name"] for a in external_agents(ctx)
-            if a["name"].lower() in low or any(k.lower() in low for k in a.get("keywords", []))]
+    return list(ctx.svc.a2a.get(ctx.p.tenant_id, []))
 
 
 def send(ctx: Ctx, name: str, question: str, run) -> dict:
@@ -47,13 +42,13 @@ def send(ctx: Ctx, name: str, question: str, run) -> dict:
                 "sources": [{"kind": "error", "agent": name, "text": f"External agent {name} did not answer."}]}
 
 
-def call_remote(settings, agent: dict, question: str, httpx_client=None) -> str:
+def call_remote(settings, agent: dict, question: str) -> str:
     """Send one text message to an A2A agent and return its text reply (data parts are rendered as JSON)."""
     from integrations.connectors import check_url
 
     url = check_url(settings, agent["url"])
     token = os.environ.get(agent.get("token_env") or "", "")
-    return asyncio.run(_send(url, question, token, httpx_client))
+    return asyncio.run(_send(url, question, token))
 
 
 async def _send(url: str, question: str, token: str, httpx_client=None) -> str:

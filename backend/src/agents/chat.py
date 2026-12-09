@@ -5,12 +5,13 @@ Sources are gathered first (keyword search over documents; the case's checks, fi
 named), numbered, and given to the model as data. The answer is kept only if every citation it uses is one of those
 numbers; otherwise, or with no model configured, the reply is extractive: the best passages and facts, cited."""
 
-import json
 import re
 
+from agents import tools
+from agents.llm import CLAIMS
+from ai import parse_json
 from agents.runtime import Run
 from services import queries as q
-from services import work
 from services.runtime import AppError, Ctx
 
 SYSTEM = ("You answer questions for accounts-payable, procurement and audit staff. Use ONLY the numbered sources. Cite "
@@ -25,28 +26,10 @@ def _sources(ctx: Ctx, question: str, case_id: str | None) -> list[dict]:
     cid = case_id or (m.group(0) if (m := CASE_RX.search(question.upper())) else None)
     if cid:
         try:
-            c = work.get_case(ctx, cid)
-        except AppError:
-            c = None
-        if c:
-            case = c["case"]
-            out.append({"kind": "case", "case_id": cid, "text": f"Case {cid} '{case['title']}': workflow {case['workflow']}, state "
-                        f"{case['state']} ({c['workflow']['state_meaning']}), recommendation {case['recommendation']}, "
-                        f"department {case['department']}, priority {case['priority']}."})
-            for f in (c["checks"] or {}).get("findings", []):
-                src = (f.get("sources") or [{}])[0]
-                out.append({"kind": "finding", "case_id": cid, "filename": src.get("filename"), "page": src.get("page"),
-                            "text": f"{f['code']}{' (waived)' if f.get('waived') else ''}: {f['message']}"})
-            for e in c["timeline"][-8:]:
-                out.append({"kind": "history", "case_id": cid, "text": f"{e['ts']}: {e['actor']} {e['action']} "
-                            f"{e.get('from_state') or ''} -> {e.get('to_state') or ''} {e.get('reason') or ''}".strip()})
-    terms = " OR ".join(w for w in re.findall(r"[A-Za-z0-9-]{3,}", question)[:12]) or question
-    try:
-        for h in q.search(ctx, terms, k=6)["results"]:
-            out.append({"kind": "document", "document_id": h["document_id"], "filename": h["filename"], "page": h["page"],
-                        "text": h["snippet"]})
-    except AppError:
-        pass
+            out += tools.case_status(ctx, cid)
+        except AppError:  # not found, or not visible to this caller: answer from documents only
+            pass
+    out += tools.search_documents(ctx, question)
     for n, s in enumerate(out, 1):
         s["n"] = n
     return out
@@ -65,10 +48,8 @@ def ask(ctx: Ctx, question: str, case_id: str | None = None) -> dict:
                                 f"{', page ' + str(s['page']) if s.get('page') else ''}) {s['text']}" for s in sources))
         if raw:
             try:
-                from agents.llm import parse_json
                 d = parse_json(raw)
                 nums = {int(x) for x in d.get("citations", [])} | {int(x) for x in re.findall(r"\[(\d+)\]", d.get("answer", ""))}
-                from agents.pre_audit import CLAIMS
                 if d.get("answer") and nums and nums <= {s["n"] for s in sources} and not CLAIMS.search(d["answer"]):
                     answer, cited, mode = d["answer"], sorted(nums), "model"
             except (ValueError, TypeError):
@@ -85,6 +66,3 @@ def ask(ctx: Ctx, question: str, case_id: str | None = None) -> dict:
             "note": "Answers come only from records you are allowed to see. The assistant cannot change anything.",
             "untrusted_content": q.UNTRUSTED}
 
-
-def _dump(x):
-    return json.dumps(x, default=str)

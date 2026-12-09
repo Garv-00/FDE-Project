@@ -19,6 +19,12 @@ class Bank(Strict):
     swift: str | None = None
 
 
+def last4(number) -> str:
+    """How an account number is shown anywhere outside the bank check: every digit but the last 4 starred."""
+    n = str(number or "")
+    return "*" * max(0, len(n) - 4) + n[-4:]
+
+
 class Line(Strict):
     description: str
     qty: Decimal = Field(ge=0)

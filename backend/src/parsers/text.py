@@ -1,8 +1,7 @@
 """Plain-text parser plugin: any UTF-8 text (BOM allowed) without binary bytes. One segment per non-empty line,
 pages of LINES_PER_PAGE lines, `loc` = "line N" (the line number in the original file).
 
-The text sniffer accepts any decodable text, so it must be the LAST plugin registered: Settings.parser_plugins
-must list the modules in PLUGIN_ORDER. CSV (parsers.tabular) is text too and must be registered before this
+The text sniffer accepts any decodable text, so it must be the LAST plugin in Settings.parser_plugins. CSV (parsers.tabular) is text too and must be registered before this
 parser; importing this module imports parsers.tabular first, which guarantees that."""
 
 from ingest.errors import IngestError
@@ -10,7 +9,6 @@ from ingest.registry import Limits, register
 from ingest.schema import ParsedDocument, Segment
 from parsers.tabular import BOTTOM, TOP, decode, looks_like_text  # also registers CSV/XLSX first, so they win over text
 
-PLUGIN_ORDER = ["parsers.pdf", "parsers.image", "parsers.audio", "parsers.tabular", "parsers.text"]
 LINES_PER_PAGE = 60
 
 

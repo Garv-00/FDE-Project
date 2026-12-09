@@ -1,0 +1,39 @@
+# Server add-on (EC2): the backend containers only, no data on the server.
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Postgres is Supabase, files are Cloudflare R2, vectors are Pinecone: all set in .env (see .env.example).
+# Caddy terminates HTTPS (automatic Let's Encrypt certificate for PUBLIC_HOST) and forwards to the API.
+services:
+  init:   # schema migrations + reference data only; demo data is loaded once from a workstation (README)
+    command: ["python", "-m", "load_reference"]
+    volumes: !override
+      - ./config:/app/config:ro
+  api:
+    volumes: !override
+      - ./config:/app/config:ro
+  worker:
+    volumes: !override
+      - ./config:/app/config:ro
+  scheduler:
+    volumes: !override
+      - ./config:/app/config:ro
+  mcp:
+    volumes: !override
+      - ./config:/app/config:ro
+  crm-standin:
+    profiles: ["demo-tools"]   # local demo stand-ins; not run on the server
+  supplier-tool:
+    profiles: ["demo-tools"]
+  caddy:
+    image: caddy:2
+    command: ["caddy", "reverse-proxy", "--from", "${PUBLIC_HOST:?set PUBLIC_HOST in .env}", "--to", "api:8000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

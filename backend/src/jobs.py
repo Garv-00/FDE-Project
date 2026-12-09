@@ -5,6 +5,7 @@
   masterdata       every 10 min  Excel master files dropped in MASTERDATA_INBOX/<tenant>/suppliers|contacts/ become an
                                  import *preview*; an administrator reviews and commits it (bank changes then need a
                                  second person, as for any import). Nothing is applied without a person.
+  sources          every 6 h     each enabled data source (Odoo, Zoho Books) is read into import previews, same rule.
 
 Live business data (POs, payments, cases) needs no job: agents read it from the database at question time.
 
@@ -55,13 +56,14 @@ def _record(s: Settings, job: str, tenant: str | None, fn) -> dict:
 def job_embeddings(svc: Services, tenant: str) -> dict:
     from retrieval.embeddings import make_embedder
     from retrieval.hybrid import embed_pending
+    from retrieval.vectors import make_vectors
     from services.db import tenant_tx
 
-    emb = make_embedder(svc.settings)
+    emb, vectors = make_embedder(svc.settings), make_vectors(svc.settings)
     added = 0
     for _ in range(20):  # at most 20 batches per run; the rest next run
         with tenant_tx(svc.settings.app_dsn, tenant, svc.settings) as conn:
-            n = embed_pending(conn, emb)
+            n = embed_pending(conn, emb, vectors=vectors)
         added += n
         if n == 0:
             break
@@ -108,6 +110,28 @@ def job_masterdata(svc: Services, tenant: str) -> dict:
     return {"files": done}
 
 
+def job_sources(svc: Services, tenant: str) -> dict:
+    from services import sources
+    from services.cases import notify
+
+    rt, done = Runtime(svc), []
+    p = Principal(tenant, SCHEDULER, "service", frozenset({"read", "admin"}), "service")
+    with rt_conn(svc, tenant) as conn:
+        ids = [r["source_id"] for r in conn.execute("select source_id from data_source where enabled order by source_id")]
+    for sid in ids:
+        try:
+            out = rt.call(p, "admin", "source_sync", sources.sync, {"source_id": sid})
+            if out["batches"]:
+                with rt_conn(svc, tenant) as conn:
+                    notify(conn, tenant, "role:admin", None, f"Data source {sid} was read: "
+                           + ", ".join(f"{e} import {b['batch_id']}" for e, b in out["batches"].items())
+                           + ". Nothing changes until an administrator commits it.")
+            done.append({"source": sid, "result": out["batches"]})
+        except AppError as e:
+            done.append({"source": sid, "result": f"{e.code}: {e}"})
+    return {"sources": done}
+
+
 def rt_conn(svc: Services, tenant: str):
     from services.db import tenant_tx
     return tenant_tx(svc.settings.app_dsn, tenant, svc.settings)
@@ -125,6 +149,11 @@ def run_due(svc: Services) -> list[dict]:
     for t in tenants:
         if any((Path(s.masterdata_inbox) / t / e).glob("*.xlsx") for e in ("suppliers", "contacts")) and _due(s, "masterdata", t, 600):
             out.append(_record(s, "masterdata", t, lambda t=t: job_masterdata(svc, t)))
+        if _due(s, "sources", t, 21_600):
+            with rt_conn(svc, t) as conn:
+                has = conn.execute("select 1 from data_source where enabled limit 1").fetchone()
+            if has:
+                out.append(_record(s, "sources", t, lambda t=t: job_sources(svc, t)))
     return out
 
 

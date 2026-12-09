@@ -37,6 +37,7 @@ class Workflow:
     transitions: tuple[T, ...]
     required_checks: tuple[str, ...] = ()
     exit_conditions: dict[str, str] = field(default_factory=dict)
+    kind: str = "document"   # document (a supplier document checked by the engine) | ticket (an operational issue) | other
 
     def allowed(self, state: str) -> list[T]:
         return [t for t in self.transitions if state in t.src]
@@ -187,7 +188,7 @@ PURCHASE_ORDER = Workflow(
 def _ticket(name, title, department, sla_hours, priority, close_by, extra_states=None):
     """Operational issues (stuck stock, errors, hazards): enrich with ERP facts, route, work, resolve, close."""
     return Workflow(
-        name=name, title=title, department=department, owner_role="dept_staff", sla_hours=sla_hours, priority=priority,
+        kind="ticket", name=name, title=title, department=department, owner_role="dept_staff", sla_hours=sla_hours, priority=priority,
         states={"received": "Message arrived.", "triage": "Type unclear: a person must say what this is.",
                 "verifying": "Looking up the POs and stock items it mentions.",
                 "open": f"Waiting for {department.replace('_', ' ')} to pick it up.",
@@ -215,7 +216,7 @@ ERROR = _ticket("error", "Reported error", "finance_ops", 72, "normal", TICKET)
 HAZARD = _ticket("hazard", "Safety hazard", "safety", 4, "critical", CLOSE)
 
 OTHER = Workflow(
-    name="other", title="Other / unclassified", department="triage", owner_role="ap_clerk", sla_hours=120, priority="low",
+    kind="other", name="other", title="Other / unclassified", department="triage", owner_role="ap_clerk", sla_hours=120, priority="low",
     states={"received": "Document arrived.", "verifying": "Recording it.",
             "triage": "A person must say what this is, or file it.", "filed": "Filed for reference; no action needed.",
             "on_hold": "A step could not finish; see the reason."},

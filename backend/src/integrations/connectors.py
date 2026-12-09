@@ -21,21 +21,12 @@ from psycopg.types.json import Jsonb
 
 from services import cases as C
 from services.auth import args_hash
-from services.runtime import AppError, Ctx
+from services.runtime import AppError, Ctx, secret_box
 
 CASE_FIELDS = ("case_id", "workflow", "state", "department", "priority", "title", "supplier_id", "supplier_name",
                "invoice_number", "invoice_date", "po_number", "total", "currency", "recommendation")
 MAX_RESULT = 20_000
 log = logging.getLogger("connectors")
-
-
-def _fernet(settings):
-    from cryptography.fernet import Fernet
-
-    key = settings.app_secret_key.get_secret_value() if settings.app_secret_key else None
-    if not key:
-        raise AppError("CONFLICT", "APP_SECRET_KEY is not set in .env, so tool secrets cannot be stored. Set it and restart.")
-    return Fernet(key.encode())
 
 
 def check_url(settings, url: str) -> str:
@@ -89,7 +80,7 @@ def save(ctx: Ctx, connector_id: str, name: str, kind: str, base_url: str, secre
     if not 1 <= timeout_s <= 60:
         raise AppError("VALIDATION_ERROR", "timeout must be 1-60 seconds.")
     url = check_url(ctx.svc.settings, base_url)
-    enc = _fernet(ctx.svc.settings).encrypt(secret.encode()).decode() if secret else None
+    enc = secret_box(ctx.svc.settings).encrypt(secret.encode()).decode() if secret else None
     row = ctx.conn.execute(
         "insert into connector (tenant_id, connector_id, name, kind, base_url, secret_enc, timeout_s, created_by) values (%s,%s,%s,%s,%s,%s,%s,%s)"
         " on conflict (tenant_id, connector_id) do update set name = excluded.name, kind = excluded.kind, base_url = excluded.base_url,"
@@ -100,7 +91,7 @@ def save(ctx: Ctx, connector_id: str, name: str, kind: str, base_url: str, secre
 
 
 def _secret(settings, row) -> str | None:
-    return _fernet(settings).decrypt(row["secret_enc"].encode()).decode() if row.get("secret_enc") else None
+    return secret_box(settings).decrypt(row["secret_enc"].encode()).decode() if row.get("secret_enc") else None
 
 
 # ---------------- transport ----------------
@@ -278,7 +269,7 @@ def call(svc, conn, row: dict, tool: str, case: dict | None, requested_by: str, 
                  " result, error, latency_ms) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                  (*base[:5], status, requested_by, approved_by, Jsonb(result), error, ms))
     if case:
-        C._event(conn, row["tenant_id"], case["case_id"], f"tool:{row['connector_id']}", "service", "tool_call", case["state"],
+        C.record_event(conn, row["tenant_id"], case["case_id"], f"tool:{row['connector_id']}", "service", "tool_call", case["state"],
                  case["state"], error, {"tool": tool, "status": status, "result": result, "untrusted": True})
     return {"status": status, "result": result, "error": error, "latency_ms": ms}
 

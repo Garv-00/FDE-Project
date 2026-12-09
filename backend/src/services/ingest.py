@@ -17,6 +17,8 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
+import storage
+
 from core.engine import norm_name
 from extraction.classify import VERSION as CLASSIFIER_VERSION
 from extraction.case_class import VERSION as CASE_CLASS_VERSION
@@ -57,28 +59,21 @@ def read_allowed(base_dir: str, rel_path: str, max_bytes: int) -> tuple[str, byt
 
 
 def _parse_cached(parser: Parser, data: bytes, sha: str, settings) -> ParsedDocument:
-    cache = Path(settings.cache_dir) / f"{sha}-{parser.name}-{parser.version}.json"
-    if cache.exists():
+    key = f"{sha}-{parser.name}-{parser.version}.json"
+    cached = storage.get(settings, "cache", key)
+    if cached is not None:
         try:
-            return ParsedDocument.from_json(json.loads(cache.read_text()))
+            return ParsedDocument.from_json(json.loads(cached))
         except (ValueError, KeyError):
             pass  # stale or damaged cache entry: parse again
     doc = parser.parse(data, settings)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    tmp = cache.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(doc.to_json()))
-    tmp.replace(cache)
+    storage.put(settings, "cache", key, json.dumps(doc.to_json()).encode())
     return doc
 
 
 def _store(settings, tenant: str, sha: str, ext: str, data: bytes) -> str:
     rel = f"{tenant}/{sha}.{ext}"  # tenant ids and sha256 are validated identifiers: no user text in the path
-    path = Path(settings.store_root) / rel
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_bytes(data)
-        tmp.replace(path)
+    storage.put(settings, "store", rel, data)
     return rel
 
 

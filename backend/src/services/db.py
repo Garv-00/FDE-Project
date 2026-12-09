@@ -35,6 +35,12 @@ def tenant_tx(dsn: str, tenant_id: str, settings):
         yield conn
 
 
+def audit(conn, tenant: str, principal: str, action: str, result: str, args_hash: str = "-", ms: int = 0) -> None:
+    """One audit_event row; the database fills in prev_hash and hash (tamper-evident chain)."""
+    conn.execute("insert into audit_event (tenant_id, principal, action, args_hash, result_code, latency_ms, prev_hash, hash)"
+                 " values (%s,%s,%s,%s,%s,%s,'','')", (tenant, principal, action, args_hash, result, ms))
+
+
 class DbFacts:
     """core.engine.Facts over the app DB + the tenant's ERP adapter, as seen at one invoice's arrival.
     Missing reference data raises ReferenceUnavailable (the engine holds and reports the check as not performed)."""

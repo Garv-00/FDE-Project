@@ -13,8 +13,8 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from services.auth import Principal
-from services.db import connect, tenant_tx
-from services.rbac import HUMAN_ROLES
+from services.db import audit, connect, tenant_tx
+from services.rbac import HUMAN_ROLES, ROLE_TITLES
 from services.runtime import AppError, Ctx
 
 SESSION_HOURS = 10
@@ -65,18 +65,58 @@ def login(settings, tenant: str, user_id: str, password: str) -> dict:
             n = u["failed_logins"] + 1
             conn.execute("update app_user set failed_logins = %s, locked_until = %s where user_id = %s",
                          (0 if n >= LOCK_AFTER else n, now + timedelta(minutes=LOCK_MINUTES) if n >= LOCK_AFTER else None, u["user_id"]))
-            conn.execute("insert into audit_event (tenant_id, principal, action, args_hash, result_code, latency_ms, prev_hash, hash)"
-                         " values (%s,%s,'login','-',%s,0,'','')", (tenant, u["user_id"], "LOCKED" if n >= LOCK_AFTER else "BAD_PASSWORD"))
+            audit(conn, tenant, u["user_id"], "login", "LOCKED" if n >= LOCK_AFTER else "BAD_PASSWORD")
             # commit the counter even though we refuse
         else:
-            token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
             conn.execute("update app_user set failed_logins = 0, locked_until = null where user_id = %s", (u["user_id"],))
-            conn.execute("insert into user_session (session_hash, tenant_id, user_id, csrf_hash, expires_at) values (%s,%s,%s,%s,%s)",
-                         (_h(token), tenant, u["user_id"], _h(csrf), now + timedelta(hours=SESSION_HOURS)))
-            conn.execute("insert into audit_event (tenant_id, principal, action, args_hash, result_code, latency_ms, prev_hash, hash)"
-                         " values (%s,%s,'login','-','OK',0,'','')", (tenant, u["user_id"]))
-            return {"session": token, "csrf": csrf, "user": _public(u), "expires_in": SESSION_HOURS * 3600}
+            return _start_session(conn, tenant, u, now, "login")
     raise bad
+
+
+def _start_session(conn, tenant: str, u: dict, now: datetime, how: str) -> dict:
+    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+    conn.execute("insert into user_session (session_hash, tenant_id, user_id, csrf_hash, expires_at) values (%s,%s,%s,%s,%s)",
+                 (_h(token), tenant, u["user_id"], _h(csrf), now + timedelta(hours=SESSION_HOURS)))
+    audit(conn, tenant, u["user_id"], how, "OK")
+    return {"session": token, "csrf": csrf, "user": _public(u), "expires_in": SESSION_HOURS * 3600}
+
+
+# ---------------- public demo ----------------
+# (user_id, display name, role, department): the demo people every company gets when DEMO_PASSWORD is set, in the
+# order the demo's role picker lists them.
+DEMO_PEOPLE = [("admin", "Ada Admin", "admin", None), ("manager", "Morgan Manager", "manager", None),
+               ("clerk", "Casey Clerk", "ap_clerk", "accounts_payable"), ("auditor", "Avery Auditor", "auditor", "audit"),
+               ("payments", "Pat Payments", "payments", "payments"), ("warehouse", "Wren Warehouse", "dept_staff", "warehouse"),
+               ("procurement", "Parker Procurement", "dept_staff", "procurement"), ("safety", "Sam Safety", "dept_staff", "safety"),
+               ("finops", "Fin Ops", "dept_staff", "finance_ops"), ("admin2", "Sasha Second-Admin", "admin", None)]
+DEMO_USERS = frozenset(p[0] for p in DEMO_PEOPLE)
+
+
+def demo_people(settings) -> dict:
+    return {"enabled": bool(settings.demo_tenant), "tenant": settings.demo_tenant,
+            "people": [{"user_id": u, "display_name": n, "role": r, "role_title": ROLE_TITLES.get(r, r), "department": d}
+                       for u, n, r, d in DEMO_PEOPLE] if settings.demo_tenant else []}
+
+
+def demo_login(settings, user_id: str) -> dict:
+    """Session for one of the built-in demo people of the demo company, without a password. Only that company, only
+    those people; every rule (roles, four eyes, audit) applies exactly as for a normal sign-in."""
+    tenant = settings.demo_tenant
+    if not tenant:
+        raise AppError("NOT_FOUND", "The public demo is not enabled on this server.")
+    if user_id not in DEMO_USERS:
+        raise AppError("VALIDATION_ERROR", "Pick one of the demo people.")
+    with tenant_tx(settings.app_dsn, tenant, settings) as conn:
+        u = conn.execute("select * from app_user where user_id = %s", (user_id,)).fetchone()
+        if u is None or not u["active"]:
+            raise AppError("NOT_FOUND", "That demo person is not available.")
+        return _start_session(conn, tenant, u, datetime.now(UTC), "demo_login")
+
+
+def _demo_guard(ctx: Ctx, user_id: str) -> None:
+    if user_id in DEMO_USERS and ctx.p.tenant_id == ctx.svc.settings.demo_tenant:
+        raise AppError("FORBIDDEN", "The built-in demo people stay as they are so every visitor can try every role. "
+                                    "Create a new user to try this.")
 
 
 def _h(s: str) -> str:
@@ -106,7 +146,6 @@ def _public(u: dict) -> dict:
 
 
 def me(ctx: Ctx) -> dict:
-    from services.rbac import ROLE_TITLES
     return {"user_id": ctx.p.principal, "display_name": ctx.p.display or ctx.p.principal, "role": ctx.p.role,
             "role_title": ROLE_TITLES.get(ctx.p.role, ctx.p.role), "department": ctx.p.department, "tenant_id": ctx.p.tenant_id,
             "kind": ctx.p.kind, "permissions": sorted(ctx.p.scopes)}
@@ -115,7 +154,8 @@ def me(ctx: Ctx) -> dict:
 # ---------------- user admin (scope: admin) ----------------
 def list_users(ctx: Ctx) -> dict:
     rows = ctx.conn.execute("select user_id, display_name, role, department, active, tenant_id, locked_until from app_user order by user_id")
-    return {"users": [{**_public(r), "locked": bool(r["locked_until"] and r["locked_until"] > datetime.now(UTC))} for r in rows]}
+    return {"users": [{**_public(r), "locked": bool(r["locked_until"] and r["locked_until"] > datetime.now(UTC))} for r in rows],
+            "roles": [[r, ROLE_TITLES.get(r, r)] for r in HUMAN_ROLES]}
 
 
 PRIVILEGED = {"auditor", "payments", "manager", "admin"}  # roles that sign off, release money or administer
@@ -157,6 +197,7 @@ def _create(ctx: Ctx, d: dict, by: str) -> dict:
 
 def update_user(ctx: Ctx, user_id: str, role: str | None = None, active: bool | None = None, password: str | None = None,
                 department: str | None = None) -> dict:
+    _demo_guard(ctx, user_id)
     if user_id == ctx.p.principal and (role is not None or active is False):
         raise AppError("FORBIDDEN", "You cannot change your own role or deactivate yourself; ask another administrator.")
     if role is not None and role not in HUMAN_ROLES:
@@ -205,6 +246,8 @@ def decide_admin_request(ctx: Ctx, request_id: int, approve: bool) -> dict:
     r = ctx.conn.execute("select * from admin_request where id = %s and status = 'pending' for update", (request_id,)).fetchone()
     if r is None:
         raise AppError("NOT_FOUND", "No pending request with that id.")
+    if r["kind"] == "update_user":
+        _demo_guard(ctx, r["target"])
     if r["requested_by"] == ctx.p.principal or r["target"] == ctx.p.principal:
         raise AppError("FORBIDDEN", "Separation of duties: a second administrator (not the requester or the person affected) must decide.")
     out = {}
@@ -217,15 +260,10 @@ def decide_admin_request(ctx: Ctx, request_id: int, approve: bool) -> dict:
 
 def seed_demo_users(settings, tenant: str, password: str) -> list[str]:
     """Demo people for a tenant; existing users are left untouched. The password comes from DEMO_PASSWORD in .env."""
-    people = [("clerk", "Casey Clerk", "ap_clerk", "accounts_payable"), ("auditor", "Avery Auditor", "auditor", "audit"),
-              ("payments", "Pat Payments", "payments", "payments"), ("warehouse", "Wren Warehouse", "dept_staff", "warehouse"),
-              ("procurement", "Parker Procurement", "dept_staff", "procurement"), ("safety", "Sam Safety", "dept_staff", "safety"),
-              ("finops", "Fin Ops", "dept_staff", "finance_ops"), ("manager", "Morgan Manager", "manager", None),
-              ("admin", "Ada Admin", "admin", None), ("admin2", "Sasha Second-Admin", "admin", None)]
     validate_password(password)
     with tenant_tx(settings.app_dsn, tenant, settings) as conn:
         added = []
-        for uid, name, role, dept in people:
+        for uid, name, role, dept in DEMO_PEOPLE:
             if conn.execute("insert into app_user (tenant_id, user_id, display_name, role, department, password_hash, created_by)"
                             " values (%s,%s,%s,%s,%s,%s,'setup') on conflict do nothing returning user_id",
                             (tenant, uid, name, role, dept, hash_password(password))).fetchone():

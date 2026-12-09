@@ -8,7 +8,6 @@ hash, so any change to the inputs makes an earlier approval invalid."""
 import hashlib
 import json
 import re
-from datetime import datetime
 
 from rapidfuzz import fuzz
 
@@ -61,7 +60,7 @@ def _sources(doc: dict, prov: dict, fields: tuple, corrected: set) -> list[dict]
     return out or [{"document_id": doc["document_id"], "filename": doc["filename"]}]
 
 
-def tamper_signals(meta: dict, mime: str) -> list[str]:
+def tamper_signals(meta: dict) -> list[str]:
     """Signs a file was edited after it was made. Risk flags only: absence proves nothing, presence proves nothing."""
     out = []
     if meta.get("incremental_updates", 0) > 0:
@@ -78,18 +77,14 @@ def tamper_signals(meta: dict, mime: str) -> list[str]:
 
 
 def _file_meta(svc, doc) -> dict:
-    from pathlib import Path
+    import storage
+    from parsers.meta import file_metadata
 
-    try:
-        from parsers.meta import file_metadata
-    except ImportError:  # metadata helper not installed: the check is reported as not performed
-        return {"_unavailable": "file metadata reader not installed"}
-    root = Path(svc.settings.store_root).resolve()
-    path = (root / doc["stored_path"]).resolve()
-    if not path.is_relative_to(root) or not path.is_file():
+    data = storage.get(svc.settings, "store", doc["stored_path"])
+    if data is None:
         return {"_unavailable": "stored file missing"}
     try:
-        return file_metadata(path.read_bytes(), doc["mime"]) or {}
+        return file_metadata(data, doc["mime"]) or {}
     except Exception as e:  # noqa: BLE001 - a metadata reader failure is a not-performed check, never a pass
         return {"_unavailable": f"metadata unreadable: {type(e).__name__}"}
 
@@ -116,7 +111,8 @@ def run(svc, conn, case: dict, trigger: str) -> dict:
     findings, performed, not_performed, risk = [], [], [], {}
     amount = currency = supplier_id = None
 
-    if w in ("payment_request", "return", "purchase_order"):
+    kind = C.wf(case).kind
+    if kind == "document":
         inv = Invoice.model_validate({k: v for k, v in fields.items() if k in Invoice.model_fields})
         facts = DbFacts(conn, cx.erp, svc.screener, doc["received_at"], case["document_id"])
         a = evaluate(inv, facts)
@@ -133,7 +129,7 @@ def run(svc, conn, case: dict, trigger: str) -> dict:
         if "_unavailable" in meta:
             raw.append(finding("REFERENCE_UNAVAILABLE", f"Document tamper check not performed: {meta['_unavailable']}. Held.",
                                check="document metadata", source="file").model_dump(mode="json"))
-        elif (sig := tamper_signals(meta, doc["mime"])):
+        elif (sig := tamper_signals(meta)):
             raw.append(finding("DOCUMENT_TAMPER_RISK", "The file shows signs of editing after it was created: " + "; ".join(sig)
                                + ". This is a risk flag, not proof the document is forged.", signals=sig, metadata=meta)
                        .model_dump(mode="json"))
@@ -146,7 +142,7 @@ def run(svc, conn, case: dict, trigger: str) -> dict:
         performed = [c for c in C.wf(case).required_checks
                      if not any(np.get("check") and c in _covers(np["check"]) for np in not_performed)]
         risk = _risk(findings)
-    elif w in ("stuck_stock", "error", "hazard"):
+    elif kind == "ticket":
         risk, performed, not_performed = _lookups(conn, cx, case, doc, fields)
     else:
         performed = []
@@ -154,7 +150,7 @@ def run(svc, conn, case: dict, trigger: str) -> dict:
     open_ = [f for f in findings if not f.get("waived")]
     sev = {f["severity"] for f in open_}
     rec = None
-    if w in ("payment_request", "return", "purchase_order"):
+    if kind == "document":
         rec = RECOMMENDATION["reject" if "hard" in sev else "hold" if sev else "approve"]
     inputs = {"engine": ENGINE_VERSION, "workflow": w, "fields": {k: v for k, v in fields.items() if k != "text"},
               "text": _hash(fields.get("text", "")), "waivers": sorted(waivers), "reference": _ref_versions(cx)}
@@ -279,6 +275,3 @@ def _lookups(conn, cx, case, doc, fields) -> tuple[dict, list, list]:
               if any(l["backordered"] for l in f["lines"])]
     return {"purchase_orders": facts, "not_found": missing, "flags": flags}, ["REFERENCE_LOOKUP"], []
 
-
-def now_iso() -> str:
-    return datetime.now().isoformat(timespec="seconds")

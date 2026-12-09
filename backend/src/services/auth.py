@@ -64,8 +64,8 @@ def current(local: Principal | None) -> Principal | None:
 class RateLimiter:
     """Token bucket per principal. shortcut: in-process memory, move to Redis/Postgres when running >1 replica."""
 
-    def __init__(self, per_minute: int):
-        self.rate, self.capacity = per_minute / 60.0, float(per_minute)
+    def __init__(self, per_minute: float, capacity: float | None = None):
+        self.rate, self.capacity = per_minute / 60.0, float(capacity or per_minute)
         self.buckets: dict[str, tuple[float, float]] = {}
         self.lock = threading.Lock()
 

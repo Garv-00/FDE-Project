@@ -10,10 +10,9 @@ from typing import Annotated, Literal
 
 import psycopg
 import uvicorn
-from fastapi import Body, Depends, FastAPI, Path, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, Path, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from pathlib import Path as FsPath
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -25,7 +24,8 @@ from services import queries as q
 from services import cases as cases_svc
 from services import people
 from services import work
-from services.auth import Principal, resolve
+from services.auth import Principal, RateLimiter, resolve
+from reference.sanctions import LIST as SDN_LIST
 from services.db import connect
 from services.runtime import AppError, Runtime, Services
 from settings import Settings
@@ -44,6 +44,11 @@ DocType = Literal["invoice", "credit_note", "quote", "statement", "contract", "o
 class ScreenRequest(BaseModel):
     model_config = {"extra": "forbid"}
     name: str = Field(min_length=2, max_length=200)
+
+
+class DemoRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    user: str = Field(min_length=1, max_length=41)
 
 
 class LoginRequest(BaseModel):
@@ -141,6 +146,19 @@ class ContactSave(BaseModel):
     title: str | None = Field(default=None, max_length=100)
 
 
+class SourceSave(BaseModel):
+    model_config = {"extra": "forbid"}
+    kind: Literal["odoo", "zoho_books"]
+    name: str = Field(min_length=2, max_length=100)
+    url: str | None = Field(default=None, max_length=300)              # Odoo: https://<company>.odoo.com
+    database: str | None = Field(default=None, max_length=100)         # Odoo
+    username: str | None = Field(default=None, max_length=200)         # Odoo login (e-mail)
+    organization_id: str | None = Field(default=None, max_length=40, pattern=r"^[0-9]+$")  # Zoho Books
+    region: str | None = Field(default=None, max_length=10)            # Zoho: com, in, eu, ...
+    secret: dict[str, str] | None = None                               # never returned
+    enabled: bool = True
+
+
 class ImportCommit(BaseModel):
     model_config = {"extra": "forbid"}
     resolutions: dict[str, Literal["file", "keep"]] = Field(default_factory=dict)
@@ -198,20 +216,6 @@ def create_app(svc: Services | None = None) -> FastAPI:
         msg = "; ".join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
         return JSONResponse(AppError("VALIDATION_ERROR", msg).envelope(), status_code=422)
 
-    static = FsPath(__file__).parent / "static"
-
-    @app.get("/", include_in_schema=False)
-    def ui() -> FileResponse:
-        """Browser UI: static files that call the /v1 routes. No business logic of its own."""
-        return FileResponse(static / "index.html")
-
-    @app.get("/static/{name}", include_in_schema=False)
-    def static_file(name: Annotated[str, Path(pattern=r"^[a-z0-9_-]+\.(js|css|svg)$")]) -> FileResponse:
-        f = static / name
-        if not f.is_file():
-            raise AppError("NOT_FOUND", "No such file.")
-        return FileResponse(f, headers={"Cache-Control": "no-cache"})
-
     @app.get("/metrics", include_in_schema=False)
     def metrics() -> Response:
         """Prometheus text format: this process's request counts by status class. No database access and no tenant data
@@ -220,15 +224,47 @@ def create_app(svc: Services | None = None) -> FastAPI:
         return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     # ---------------- people ----------------
+    def start_session(response: Response, out: dict) -> None:
+        response.set_cookie(SESSION_COOKIE, out.pop("session"), httponly=True, samesite="strict", secure=s.cookie_secure,
+                            max_age=out["expires_in"], path="/")
+
     @app.post("/v1/session")
     def sign_in(body: LoginRequest, request: Request, response: Response) -> dict:
         key = f"login:{request.client.host if request.client else '-'}:{body.tenant}:{body.user}"
         if not svc.limiter.allow(key):
             raise AppError("RATE_LIMITED", "Too many sign-in attempts; wait a minute.", retryable=True)
         out = people.login(s, body.tenant, body.user, body.password)
-        response.set_cookie(SESSION_COOKIE, out.pop("session"), httponly=True, samesite="strict", secure=s.cookie_secure,
-                            max_age=out["expires_in"], path="/")
+        start_session(response, out)
         return out
+
+    # ---------------- public demo: no password, one company, limited per visitor ----------------
+    DEMO_LIMITS = {"session": (30, 600), "upload": (10, 150), "ask": (30, 400)}  # per visitor per hour, all visitors per hour
+    demo_lim = {k: (RateLimiter(a / 60, a), RateLimiter(b / 60, b)) for k, (a, b) in DEMO_LIMITS.items()}
+
+    def visitor(request: Request) -> str:
+        # shortcut: Vercel sets these to the browser's address; a caller that skips Vercel can fake them, so the
+        # all-visitors cap above is the real ceiling
+        h = request.headers
+        return (h.get("x-vercel-forwarded-for") or h.get("x-real-ip") or (request.client.host if request.client else "-")).split(",")[0].strip()
+
+    def demo_limit(tenant: str | None, request: Request, kind: str) -> None:
+        if not s.demo_tenant or tenant != s.demo_tenant:
+            return
+        one, everyone = demo_lim[kind]
+        if not (one.allow(visitor(request)) and everyone.allow("all")):
+            raise AppError("RATE_LIMITED", "The public demo allows a limited number of these each hour. Try again later.", retryable=True)
+
+    @app.get("/v1/demo")
+    def demo_info() -> dict:
+        """Whether the public demo is on, and the people a visitor can be (no token needed)."""
+        return people.demo_people(s)
+
+    @app.post("/v1/demo/session")
+    def demo_sign_in(body: DemoRequest, request: Request, response: Response) -> dict:
+        demo_limit(s.demo_tenant, request, "session")
+        out = people.demo_login(s, body.user)
+        start_session(response, out)
+        return out | {"demo": True}
 
     @app.delete("/v1/session")
     def sign_out(p: Who, request: Request, response: Response) -> dict:
@@ -364,13 +400,15 @@ def create_app(svc: Services | None = None) -> FastAPI:
         return run(p, "read", "assistant_conversation", orch.get_conversation, conversation_id=conversation_id)
 
     @app.post("/v1/assistant/conversations/{conversation_id}/messages")
-    def assistant_message(p: Who, conversation_id: ConvId, body: MessageRequest) -> dict:
+    def assistant_message(p: Who, conversation_id: ConvId, body: MessageRequest, request: Request) -> dict:
         """Ask in a conversation; the reply is stored with its citations, agents and tool calls."""
+        demo_limit(p.tenant_id, request, "ask")
         return run(p, "read", "assistant_message", orch.send, conversation_id=conversation_id, text=body.text)
 
     @app.post("/v1/assistant/conversations/{conversation_id}/stream")
-    def assistant_stream(p: Who, conversation_id: ConvId, body: MessageRequest) -> StreamingResponse:
+    def assistant_stream(p: Who, conversation_id: ConvId, body: MessageRequest, request: Request) -> StreamingResponse:
         """Same as /messages, as Server-Sent Events: route, agent_start, agent_done, composing, then done (or error)."""
+        demo_limit(p.tenant_id, request, "ask")
         import json as _json
         import queue
         import threading
@@ -426,6 +464,33 @@ def create_app(svc: Services | None = None) -> FastAPI:
     def connector_decide(p: Who, call_id: int, body: Decision) -> dict:
         return run(p, "read", "connector_call_decision", conn_svc.approve_call, call_id=call_id, approve=body.approve)
 
+    # ---------------- a company's own systems as data sources (admin; read-only pull into import previews) ----------------
+    from services import sources as src_svc
+
+    @app.get("/v1/sources")
+    def sources(p: Who) -> dict:
+        return run(p, "admin", "sources_list", src_svc.list_sources)
+
+    @app.put("/v1/sources/{source_id}")
+    def source_save(p: Who, source_id: Id, body: SourceSave) -> dict:
+        return run(p, "admin", "source_save", src_svc.save, source_id=source_id, **body.model_dump())
+
+    @app.post("/v1/sources/{source_id}/test")
+    def source_test(p: Who, source_id: Id) -> dict:
+        return run(p, "admin", "source_test", src_svc.test_connection, source_id=source_id)
+
+    @app.post("/v1/sources/{source_id}/sync")
+    def source_sync(p: Who, source_id: Id) -> dict:
+        return run(p, "admin", "source_sync", src_svc.sync, source_id=source_id)
+
+    @app.delete("/v1/sources/{source_id}")
+    def source_delete(p: Who, source_id: Id) -> dict:
+        return run(p, "admin", "source_delete", src_svc.delete, source_id=source_id)
+
+    @app.get("/v1/imports/{batch_id}")
+    def import_get(p: Who, batch_id: Id) -> dict:
+        return run(p, "admin", "import_get", src_svc.preview, batch_id=batch_id)
+
     # ---------------- CRM records, sync, Excel ----------------
     @app.get("/v1/crm/suppliers")
     def crm_suppliers(p: Who, q_: Annotated[str | None, Query(alias="q", max_length=100)] = None) -> dict:
@@ -451,7 +516,7 @@ def create_app(svc: Services | None = None) -> FastAPI:
 
     @app.post("/v1/excel/{entity}/preview")
     async def excel_preview(p: Who, entity: Literal["suppliers", "contacts"], file: UploadFile) -> dict:
-        data = await file.read(int(s.max_upload_mb * 2**20) + 1)
+        data = await file.read(max_bytes + 1)
         return run(p, "admin", "import_preview", excel_svc.import_preview, entity=entity, filename=file.filename or "upload.xlsx", data=data)
 
     @app.post("/v1/imports/{batch_id}/commit")
@@ -471,7 +536,7 @@ def create_app(svc: Services | None = None) -> FastAPI:
                "retriever": s.retriever, "database": "ok"}
         try:
             with connect(s.app_dsn, s) as conn:
-                row = conn.execute("select entries, as_of from sanctions_list where list = 'OFAC SDN'").fetchone()
+                row = conn.execute("select entries, as_of from sanctions_list where list = %s", (SDN_LIST,)).fetchone()
             out["sanctions_list"] = {"entries": row[0], "as_of": row[1]} if row else None
             if not row or not row[0]:
                 out["status"] = "degraded"
@@ -482,8 +547,9 @@ def create_app(svc: Services | None = None) -> FastAPI:
 
     # ---------------- documents ----------------
     @app.post("/v1/documents", status_code=201)
-    async def upload(p: Who, file: UploadFile, response: Response) -> dict:
+    async def upload(p: Who, file: UploadFile, response: Response, request: Request) -> dict:
         """Ingest one file (multipart field `file`). Re-sending the same file returns the existing document (200)."""
+        demo_limit(p.tenant_id, request, "upload")
         data = await file.read(max_bytes + 1)  # never more than the limit + 1 byte in memory
         from starlette.concurrency import run_in_threadpool
         out = await run_in_threadpool(run, p, "write", "document_ingest", ingest_svc.ingest, tx=False,

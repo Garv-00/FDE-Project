@@ -1,7 +1,19 @@
 .git
 .venv
 .env
-data
+.env.*
 backups
 .ua
 **/__pycache__
+.pytest_cache
+.hypothesis
+tests
+# data/: only the small read-only reference files go into the image (documents live in R2, records in Postgres)
+data/*
+!data/reference
+!data/policy
+!data/generated
+data/generated/*/documents
+data/generated/*/inputs
+data/generated/*/*.pdf
+data/generated/*/contracts

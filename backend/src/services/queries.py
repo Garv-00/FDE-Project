@@ -8,7 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from core.engine import ReferenceUnavailable, evaluate
-from core.models import Invoice
+from core.models import Invoice, last4
+from reference.sanctions import LIST as SDN_LIST
 from services.db import DbFacts
 from services.runtime import AppError, Ctx
 
@@ -24,7 +25,7 @@ def one(conn, sql_text, args, what):
     return row
 
 
-def _iso(row: dict, *keys) -> dict:
+def iso(row: dict, *keys) -> dict:
     return {k: (v.isoformat() if k in keys and v is not None else v) for k, v in row.items()}
 
 
@@ -34,7 +35,7 @@ def list_documents(ctx: Ctx, since=None, limit: int = 20, offset: int = 0) -> di
         "select document_id, received_at, source, filename, mime, page_count, doc_type from document "
         "where %s::timestamptz is null or received_at > %s order by received_at, document_id limit %s offset %s",
         (since, since, limit + 1, offset)).fetchall()
-    items = [_iso(r, "received_at") for r in rows[:limit]]
+    items = [iso(r, "received_at") for r in rows[:limit]]
     more = len(rows) > limit
     return {"items": items, "has_more": more, "next_offset": offset + limit if more else None}
 
@@ -43,17 +44,18 @@ def get_document(ctx: Ctx, document_id: str) -> dict:
     r = one(ctx.conn, "select document_id, filename, mime, size_bytes, sha256, source, ingested_by, received_at, ingested_at,"
                       " pipeline, schema_version, page_count, ocr_pages, doc_type, doc_type_confidence, doc_type_signals,"
                       " supplier_id, contract_id from document where document_id = %s", (document_id,), f"Document {document_id}")
-    return {"document": _iso(r, "received_at", "ingested_at")}
+    return {"document": iso(r, "received_at", "ingested_at")}
 
 
 def document_file(ctx: Ctx, document_id: str) -> tuple[str, str, bytes]:
     r = one(ctx.conn, "select filename, mime, stored_path from document where document_id = %s", (document_id,),
             f"Document {document_id}")
-    root = Path(ctx.svc.settings.store_root).resolve()
-    path = (root / r["stored_path"]).resolve()
-    if not path.is_relative_to(root) or not path.is_file():
+    import storage
+
+    data = storage.get(ctx.svc.settings, "store", r["stored_path"])
+    if data is None:
         raise AppError("NOT_FOUND", f"Stored file for {document_id} is missing.")
-    return r["filename"], r["mime"], path.read_bytes()
+    return r["filename"], r["mime"], data
 
 
 def classify_document(ctx: Ctx, document_id: str) -> dict:
@@ -65,7 +67,7 @@ def classify_document(ctx: Ctx, document_id: str) -> dict:
 
 def search(ctx: Ctx, query: str, doc_type: str | None = None, supplier_id: str | None = None, k: int = 5) -> dict:
     hits = ctx.svc.retriever.search(ctx.conn, query, k, doc_type, supplier_id)
-    return {"results": [h.to_dict() for h in hits], "retriever": getattr(ctx.svc.retriever, "name", "custom"),
+    return {"results": [h.to_dict() for h in hits], "retriever": ctx.svc.retriever.name,
             "untrusted_content": UNTRUSTED}
 
 
@@ -90,7 +92,7 @@ def get_invoice(ctx: Ctx, invoice_id: str) -> dict:
     inv, a = _assess(ctx, invoice_id)
     d = one(ctx.conn, "select received_at, source, filename, mime, page_count from document where document_id = %s",
             (invoice_id,), "Document")
-    return {"invoice_id": invoice_id, "document": _iso(d, "received_at"),
+    return {"invoice_id": invoice_id, "document": iso(d, "received_at"),
             "fields": json.loads(inv.model_dump_json(exclude={"text"})), "assessment": json.loads(a.model_dump_json())}
 
 
@@ -126,7 +128,7 @@ def reference_status(ctx: Ctx) -> dict:
                     else "not loaded for this tenant"})
     erp = ctx.erp
     out.append(erp.info() if erp else {"source": "ERP", "available": False, "as_of": None, "detail": "no ERP configured"})
-    sdn = ctx.conn.execute("select entries, as_of, loaded_at from sanctions_list where list = 'OFAC SDN'").fetchone()
+    sdn = ctx.conn.execute("select entries, as_of, loaded_at from sanctions_list where list = %s", (SDN_LIST,)).fetchone()
     out.append({"source": "OFAC SDN list", "available": bool(sdn and sdn["entries"]), "as_of": sdn and sdn["as_of"],
                 "detail": f"{sdn['entries']} entities, loaded {sdn['loaded_at'].isoformat()}" if sdn else "not loaded"})
     for o in out:
@@ -200,14 +202,14 @@ def vendor_profile(ctx: Ctx, supplier_id: str) -> dict:
     pr, num = r["profile"], (r["profile"].get("bank") or {}).get("number") or ""
     return {"supplier_id": supplier_id, "name": r["name"], "status": "onboarded" if r["onboarded"] else "not_onboarded",
             "payment_days": pr.get("payment_days"), "po_required": pr.get("po_required"), "category": pr.get("category"),
-            "bank_account_masked": ("*" * max(0, len(num) - 4)) + num[-4:], "risk_flags": pr.get("flags", [])}
+            "bank_account_masked": last4(num), "risk_flags": pr.get("flags", [])}
 
 
 def screen_sanctions(ctx: Ctx, name: str) -> dict:
     sc = ctx.svc.screener(ctx.conn)
     hit, _ = sc.screen(name)
     result = {"SANCTIONS_HIT": "match", "SANCTIONS_POSSIBLE": "potential_match"}.get(hit, "clear")
-    as_of = ctx.conn.execute("select as_of from sanctions_list where list = 'OFAC SDN'").fetchone()["as_of"]
+    as_of = ctx.conn.execute("select as_of from sanctions_list where list = %s", (SDN_LIST,)).fetchone()["as_of"]
     return {"name": name, "result": result, "list": "OFAC SDN (entities)", "list_as_of": as_of,
             "matches": [{"sdn_name": m, "score": s} for m, s in sc.matches(name)]}
 

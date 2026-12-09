@@ -1,4 +1,4 @@
-"""Hybrid retrieval: keyword (Postgres full-text) and vector (pgvector) candidates fused with reciprocal rank fusion.
+"""Hybrid retrieval: keyword (Postgres full-text) and vector (pgvector or Pinecone, retrieval/vectors.py) candidates fused with reciprocal rank fusion.
 
 - Tenant isolation is RLS on chunk, chunk_embedding and document (same as keyword search).
 - Freshness: a contract superseded by a newer version (same contract_id, received later) is never returned, so an
@@ -10,7 +10,8 @@
 import logging
 
 from retrieval.base import Passage
-from retrieval.embeddings import EmbeddingUnavailable, literal
+from retrieval.embeddings import EmbeddingUnavailable
+from retrieval.vectors import PgVectors
 
 log = logging.getLogger("retrieval")
 RRF_K, CANDIDATES = 60, 50
@@ -18,11 +19,6 @@ RRF_K, CANDIDATES = 60, 50
 KEYWORD = """
 select c.document_id, c.chunk_no, row_number() over (order by ts_rank(c.tsv, q) desc, c.document_id, c.chunk_no) as r
 from chunk c, websearch_to_tsquery('english', %(q)s) q where c.tsv @@ q
-order by r limit %(n)s"""
-
-VECTOR = """
-select e.document_id, e.chunk_no, row_number() over (order by e.embedding <=> %(v)s::vector, e.document_id, e.chunk_no) as r
-from chunk_embedding e where e.model = %(m)s and e.dim = %(dim)s
 order by r limit %(n)s"""
 
 FUSE = """
@@ -41,8 +37,8 @@ limit %(k)s"""
 class HybridRetriever:
     name = "hybrid"
 
-    def __init__(self, embedder=None):
-        self.embedder = embedder
+    def __init__(self, embedder=None, vectors=None):
+        self.embedder, self.vectors = embedder, vectors or PgVectors()
         self.model = getattr(embedder, "model", None)
 
     def search(self, conn, query, k, doc_type=None, supplier_id=None):
@@ -52,8 +48,7 @@ class HybridRetriever:
         if self.embedder is not None:
             try:
                 v = self.embedder.embed([query])[0]
-                hits += [dict(r) for r in conn.execute(VECTOR, {"v": literal(v), "m": self.model, "dim": len(v),
-                                                                "n": CANDIDATES}).fetchall()]
+                hits += self.vectors.query(conn, self.model, v, CANDIDATES)
             except EmbeddingUnavailable as e:
                 log.warning("vector search skipped: %s", e)
         if not hits:
@@ -63,7 +58,7 @@ class HybridRetriever:
                         r["supplier_id"], r["contract_id"]) for r in rows]
 
 
-def embed_pending(conn, embedder, limit: int = 64) -> int:
+def embed_pending(conn, embedder, limit: int = 64, vectors=None) -> int:
     """Embed chunks of this tenant that have no embedding for the configured model yet. Returns how many were added.
     Called by the scheduler (python -m jobs) so new and changed documents become vector-searchable within minutes."""
     rows = conn.execute("select c.tenant_id, c.document_id, c.chunk_no, c.text from chunk c where not exists (select 1 from "
@@ -72,10 +67,6 @@ def embed_pending(conn, embedder, limit: int = 64) -> int:
                         (embedder.model, limit)).fetchall()
     if not rows:
         return 0
-    vectors = embedder.embed([r["text"][:4000] for r in rows])
-    with conn.cursor() as cur:
-        cur.executemany("insert into chunk_embedding (tenant_id, document_id, chunk_no, model, dim, embedding) "
-                        "values (%s,%s,%s,%s,%s,%s::vector) on conflict do nothing",
-                        [(r["tenant_id"], r["document_id"], r["chunk_no"], embedder.model, len(v), literal(v))
-                         for r, v in zip(rows, vectors, strict=True)])
+    embedded = embedder.embed([r["text"][:4000] for r in rows])
+    (vectors or PgVectors()).add(conn, rows, embedder.model, embedded)
     return len(rows)

@@ -16,6 +16,7 @@ from decimal import Decimal
 
 import psycopg
 
+from core.models import last4
 from extraction.case_class import TRIAGE_BELOW
 from services import cases as C
 from services import events, forms, verify
@@ -36,10 +37,10 @@ def on_entered(svc, conn, ev):
         else:
             C.system_transition(conn, case, "start")
     elif state == "verifying":
-        _verify(svc, conn, case, ev["payload"].get("trigger") or _trigger(conn, case))
+        _verify(svc, conn, case, _trigger(conn, case))
     elif state == "pre_audit":
         from agents.pre_audit import run as pre_audit
-        out = pre_audit(svc, conn, case)
+        out = pre_audit(conn, case)
         C.system_transition(conn, case, "pre_audit_done", None, {"agent_run": out["run_id"], "summary": out["summary"]})
     elif state == "approved" and C.wf(case).get("approved", "queue_payment"):
         _queue_payment(conn, case)
@@ -91,7 +92,7 @@ def _queue_payment(conn, case):
                 " currency, due_date, bank_masked, status, audited, approval_id) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'queued',true,%s)",
                 (case["tenant_id"], f"PAY-{uuid.uuid4().hex[:10].upper()}", case["case_id"], kind, case["supplier_id"],
                  fields.get("supplier_name"), str(fields["invoice_number"]), -total if kind == "credit" else total,
-                 fields["currency"], due, ("*" * max(0, len(num) - 4)) + num[-4:], appr["id"]))
+                 fields["currency"], due, last4(num), appr["id"]))
     except psycopg.errors.UniqueViolation:
         C.system_transition(conn, case, "payment_blocked",
                             "A live payment already exists for this supplier and invoice number: not queued twice.")
@@ -100,10 +101,7 @@ def _queue_payment(conn, case):
 
 
 def _connector_steps(svc, conn, case):
-    try:
-        from integrations.connectors import run_steps_for
-    except ImportError:
-        return
+    from integrations.connectors import run_steps_for
     run_steps_for(svc, conn, case)
 
 

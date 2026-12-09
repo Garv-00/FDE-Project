@@ -20,7 +20,7 @@ from reference.manifest import as_of
 from reference.sanctions import LIST as SDN_LIST
 from retrieval.base import Retriever, make_retriever
 from services.auth import Principal, RateLimiter, args_hash
-from services.db import tenant_tx
+from services.db import audit, tenant_tx
 from settings import Settings
 
 log = logging.getLogger("service")
@@ -47,6 +47,16 @@ def make_erp(cfg: dict, settings: Settings):
 
 def tenant_configs(settings: Settings) -> list[dict]:
     return [yaml.safe_load(p.read_text()) for p in sorted(Path(settings.tenants_dir).glob("*.yaml"))]
+
+
+def secret_box(settings):
+    """Encrypts the credentials of connected tools and company systems with APP_SECRET_KEY."""
+    from cryptography.fernet import Fernet
+
+    key = settings.app_secret_key.get_secret_value() if settings.app_secret_key else None
+    if not key:
+        raise AppError("CONFLICT", "APP_SECRET_KEY is not set in .env, so credentials cannot be stored. Set it and restart.")
+    return Fernet(key.encode())
 
 
 @dataclass
@@ -145,9 +155,7 @@ class Runtime:
             if p is not None:  # audit in its own transaction so failed calls are recorded too
                 try:
                     with tenant_tx(self.svc.settings.app_dsn, p.tenant_id, self.svc.settings) as conn:
-                        conn.execute("insert into audit_event (tenant_id, principal, action, args_hash, result_code,"
-                                     " latency_ms, prev_hash, hash) values (%s,%s,%s,%s,%s,%s,'','')",
-                                     (p.tenant_id, p.principal, action, args_hash(args), code, ms))
+                        audit(conn, p.tenant_id, p.principal, action, code, args_hash(args), ms)
                 except psycopg.Error:
                     log.exception("audit write failed", extra={"action": action, "request_id": request_id})
                     raise AppError("INTERNAL", "Audit log unavailable; the call was not completed.", True, request_id) from None

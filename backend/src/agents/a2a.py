@@ -33,7 +33,7 @@ def _cards(svc: Services):
     agents = [ASSISTANT] + [(s.name, s.title, s.description) for s in SPECIALISTS.values()]
     out = {}
     for name, title, desc in agents:
-        tool_names = sorted({t for s in SPECIALISTS.values() for t in s.tools}) if name == "assistant" else SPECIALISTS[name].tools
+        tool_names = _tools(name)
         out[name] = AgentCard(
             name=title, description=desc, version="1.0.0",
             supported_interfaces=[AgentInterface(url=f"{base}/a2a/{name}", protocol_binding="JSONRPC", protocol_version="1.0")],
@@ -90,6 +90,11 @@ def _jsonable(x):
     return json.loads(json.dumps(x, default=str))
 
 
+def _tools(name: str) -> list[str]:
+    """The orchestrator offers every specialist's tools; a specialist its own."""
+    return sorted({t for s in SPECIALISTS.values() for t in s.tools}) if name == ASSISTANT[0] else SPECIALISTS[name].tools
+
+
 def mount(app, svc: Services, rt: Runtime) -> list[str]:
     """Add the A2A routes of every agent to the FastAPI app. Returns the agent names."""
     from a2a.server.request_handlers import DefaultRequestHandlerV2
@@ -110,11 +115,10 @@ def card_summaries(svc: Services, tenant_id: str) -> list[dict]:
     """For the UI and docs: our agents (with their tools) and the tenant's external A2A agents."""
     base = svc.settings.public_base_url.rstrip("/")
     ours = [{"name": n, "title": t, "description": d, "kind": "orchestrator" if n == "assistant" else "specialist",
-             "tools": sorted({x for s in SPECIALISTS.values() for x in s.tools}) if n == "assistant" else SPECIALISTS[n].tools,
-             "examples": list(SPECIALISTS[n].examples) if n in SPECIALISTS else [],
+             "tools": _tools(n),
              "card_url": f"{base}/a2a/{n}/.well-known/agent-card.json"}
             for n, t, d in [ASSISTANT] + [(s.name, s.title, s.description) for s in SPECIALISTS.values()]]
     ext = [{"name": a["name"], "title": a["name"], "description": a.get("description", ""), "kind": "external",
-            "tools": [], "examples": [], "card_url": a["url"].rstrip("/") + "/.well-known/agent-card.json"}
-           for a in (getattr(svc, "a2a", None) or {}).get(tenant_id, [])]
+            "tools": [], "card_url": a["url"].rstrip("/") + "/.well-known/agent-card.json"}
+           for a in svc.a2a.get(tenant_id, [])]
     return ours + ext

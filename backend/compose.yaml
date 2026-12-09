@@ -1,14 +1,18 @@
-# Local stack: `docker compose up --build` starts everything on localhost (README.md).
-# Secrets come from .env (git-ignored; copy .env.example). Ports bind to 127.0.0.1 only.
+# Local stack: `COMPOSE_PROFILES=localdb docker compose up --build` starts everything on localhost, with a local Postgres.
+# Hosted (Supabase + R2 + Pinecone): leave the localdb profile off and add compose.prod.yaml (see that file).
+# Settings and secrets come from .env (git-ignored; copy .env.example). Ports bind to 127.0.0.1 only.
 x-app: &app
   build: .
   image: invoice-assurance:local
   user: "${APP_UID:-1000}:${APP_GID:-1000}"       # writes data/ (store, cache, samples) as your user
+  env_file:
+    - path: .env
+      required: false
   volumes:
     - ./data:/app/data
     - ./config:/app/config:ro
   environment:
-    POSTGRES_HOST: postgres
+    POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
     POSTGRES_PORT: "5432"
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
@@ -18,23 +22,21 @@ x-app: &app
     CRM_STANDIN_TOKEN: ${CRM_STANDIN_TOKEN:-}
     CRM_STANDIN_URL: http://crm-standin:8070
     LLM_PROVIDER: ${LLM_PROVIDER:-none}
-    LLM_MODEL: ${LLM_MODEL:-}
-    LLM_BASE_URL: ${LLM_BASE_URL:-}
-    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
     RETRIEVER: ${RETRIEVER:-keyword}
     EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
-    EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
-    EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
-    EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+    OPEN_ROUTER_API: ${OPEN_ROUTER_API:-}
+    VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
     PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8000}
     SANCTIONS_REFRESH_URL: ${SANCTIONS_REFRESH_URL:-}
-  extra_hosts:
-    - "host.docker.internal:host-gateway"   # reach a model server (Ollama) running on this machine
 
 services:
   # App database: documents, chunks, invoices, reference data, audit (+ pgvector for later semantic search).
   postgres:
+    profiles: ["localdb"]   # hosted runs use Supabase (POSTGRES_HOST in .env) and never start this
     image: pgvector/pgvector:0.8.1-pg16
     environment:
       POSTGRES_DB: assurance
@@ -59,6 +61,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
     command: ["sh", "-c", "[ -f data/generated/wwi/samples.json ] || python -m datagen.generate_scenarios; [ -f data/generated/wwi/inputs.json ] || python -m datagen.inputs; python -m load_reference && python -m load_samples"]
     restart: "no"
 
