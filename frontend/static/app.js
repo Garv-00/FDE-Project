@@ -35,7 +35,8 @@ function fmtDate(v) {
   if (!v) return "";
   const d = new Date(v);
   if (isNaN(d)) return String(v);
-  return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString(undefined, { year: thisYear ? undefined : "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 function money(amount, currency) {
   if (amount == null || amount === "") return "";
@@ -77,7 +78,7 @@ function ask(title, fields, { submit = "Confirm", intro } = {}) {
       if (f.type === "textarea") input = h("textarea", { id, name: f.name, required: f.required, text: f.value || "" });
       else if (f.type === "select") {
         input = h("select", { id, name: f.name, required: f.required },
-          f.options.map(([v, l]) => h("option", { value: v, text: l, selected: v === f.value })));
+          f.options.map(([v, l, off]) => h("option", { value: v, text: l, selected: v === f.value, disabled: off })));
       } else input = h("input", { id, name: f.name, type: f.type || "text", required: f.required, value: f.value ?? "" });
       inputs[f.name] = input;
       add(form, [h("div", {}, h("label", { for: id, text: f.label + (f.required ? "" : " (optional)") }), input,
@@ -117,13 +118,13 @@ async function api(path, { method = "GET", body, form } = {}) {
   const r = await fetch(path, opts);
   const isJson = (r.headers.get("content-type") || "").includes("json");
   const data = isJson ? await r.json().catch(() => null) : null;
-  if (r.status === 401 && path !== "/v1/session") { showSignIn("Your session ended. Sign in again."); throw new ApiError(401, data); }
+  if (r.status === 401 && path !== "/v1/session") { showSignIn(S.me ? "Your session ended. Sign in again." : ""); throw new ApiError(401, data); }
   if (!r.ok) throw new ApiError(r.status, data);
   return data;
 }
 async function apiBlob(path) {
   const r = await fetch(path, { credentials: "same-origin" });
-  if (r.status === 401) { showSignIn("Your session ended. Sign in again."); throw new ApiError(401, null); }
+  if (r.status === 401) { showSignIn(S.me ? "Your session ended. Sign in again." : ""); throw new ApiError(401, null); }
   if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null));
   return r.blob();
 }
@@ -149,6 +150,8 @@ function showSignIn(msg) {
   sessionStorage.removeItem("ai-conv"); AI.conv = null; AI.loaded = false; clear($("#ai-log"));
   $("#signin").hidden = false;
   $("#signin-err").textContent = msg || "";
+  $("#demo-bar").hidden = true; sessionStorage.removeItem("demo");
+  demoInfo().then((d) => { $("#demo-cta").hidden = $("#demo-or").hidden = !d.enabled; });
   $("#si-user").focus();
 }
 $("#signin-form").addEventListener("submit", async (e) => {
@@ -169,19 +172,57 @@ $("#signout").addEventListener("click", async () => {
   showSignIn("Signed out.");
 });
 
+// ---------- icons (constant SVG paths, never server data) ----------
+const ICONS = {
+  home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  inbox: '<path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h4l1.5 2h5L16 13h4"/>',
+  audit: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  pay: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  tasks: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  spark: '<path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>',
+  flow: '<rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/><path d="M6.5 10v4a2 2 0 0 0 2 2H14"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>',
+  db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+  sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  case: '<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+};
+function icon(name) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", "0 0 24 24"); el.setAttribute("aria-hidden", "true"); el.classList.add("ico");
+  el.innerHTML = ICONS[name] || ""; // constant markup from ICONS only
+  return el;
+}
+
+/* [href, label, permission, icon, count key]. Each role sees its own queue first; admin pages sit last. */
 const NAV = [
-  ["Work", [["#/", "Home"], ["#/assistant", "Assistant"], ["#/cases", "Work queue"], ["#/tasks", "Tasks"], ["#/audit", "Audit queue", "audit.decide"],
-            ["#/payments", "Payments", "payment.release"], ["#/upload", "Add documents", "write"], ["#/notifications", "Notifications"]]],
-  ["Records", [["#/crm", "Suppliers"], ["#/reports", "Reports", "report"], ["#/workflows", "How work flows"]]],
-  ["Administration", [["#/admin/users", "Users", "admin"], ["#/admin/tools", "Connected tools", "admin"], ["#/admin/import", "Import and export", "admin"]]],
+  ["", [["#/", "Home", null, "home"], ["#/audit", "Audit queue", "audit.decide", "audit", "audit"], ["#/payments", "Payments", "payment.release", "pay", "payments"],
+        ["#/cases", "Work queue", null, "inbox", "cases"], ["#/tasks", "Tasks", null, "tasks", "tasks"], ["#/assistant", "Assistant", null, "spark"],
+        ["#/soon/inbox", "Email inbox", null, "inbox", null, true]]],
+  ["Records", [["#/crm", "Suppliers", null, "users"], ["#/reports", "Reports", "report", "chart"], ["#/notifications", "Notifications", null, "bell", "notes"], ["#/workflows", "How work flows", null, "flow"],
+        ["#/soon/analytics", "Analytics", "report", "chart", null, true], ["#/soon/portal", "Supplier portal", null, "users", null, true]]],
+  ["Administration", [["#/admin/users", "Users", "admin", "lock"], ["#/admin/sources", "Company systems", "admin", "db"], ["#/admin/tools", "Connected tools", "admin", "plug"], ["#/admin/import", "Import and export", "admin", "sheet"],
+        ["#/soon/rules", "Approval rules", "admin", "flow", null, true]]],
 ];
+const COUNTS = {};
+const visible = (items) => items.filter(([, , perm]) => !perm || can(perm));
+function navItems() { return NAV.flatMap(([grp, items]) => visible(items).map((i) => [grp, ...i])); }
 function renderNav() {
   const ul = clear($("#nav"));
   for (const [grp, items] of NAV) {
-    const vis = items.filter(([, , perm]) => !perm || can(perm));
+    const vis = visible(items);
     if (!vis.length) continue;
-    ul.append(h("li", { class: "grp", text: grp }));
-    for (const [href, label] of vis) ul.append(h("li", {}, h("a", { href, text: label })));
+    if (grp) ul.append(h("li", { class: "grp", text: grp }));
+    for (const [href, label, , ico, key, later] of vis) {
+      const n = key ? COUNTS[key] : 0;
+      ul.append(h("li", {}, h("a", { href, title: later ? `${label} (coming soon)` : label, class: later ? "later" : null }, icon(ico), h("span", { class: "lbl", text: label }),
+        later ? h("span", { class: "soon", text: "Soon" }) : n ? h("span", { class: "nav-n", "aria-label": `${n} waiting`, text: n > 999 ? "999+" : String(n) }) : null)));
+    }
   }
   markNav();
 }
@@ -193,15 +234,35 @@ function markNav() {
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
+/* counts on the nav come from the one dashboard read; refreshed on boot and every minute */
+async function loadCounts() {
+  let d; try { d = await api("/v1/dashboard"); } catch { return; }
+  S.dash = d;
+  const sum = (pred) => (d.by_state || []).filter(pred).reduce((a, r) => a + Number(r.n || 0), 0);
+  COUNTS.audit = sum((r) => r.state === "awaiting_audit");
+  COUNTS.cases = can("case.work") ? sum((r) => /exceptions|form_review|triage/.test(r.state)) : 0;
+  COUNTS.payments = Number(((d.payments || []).find((p) => p.status === "queued") || {}).n || 0);
+  const dep = (d.departments || []).find((x) => x.department === S.me.department);
+  COUNTS.tasks = dep ? Number(dep.open || 0) : 0;
+  renderNav();
+}
 
 async function boot() {
   try { S.me = await api("/v1/me"); } catch { return; }
   $("#signin").hidden = true; $("#app").hidden = false;
   const m = S.me;
-  $("#rail-co").textContent = `Company ${m.tenant_id}`;
-  clear($("#who")).append(h("b", { text: m.display_name }), `${m.role_title || human(m.role)}${m.department ? ", " + human(m.department) : ""}`);
+  const COMPANY = { wwi: "Wide World Importers", nwt: "Northwind Traders" };
+  $("#rail-co").textContent = COMPANY[m.tenant_id] || `Company ${m.tenant_id}`;
+  const roleLine = `${m.role_title || human(m.role)}${m.department ? ", " + human(m.department) : ""}`;
+  clear($("#who")).append(h("b", { text: m.display_name }), h("span", { text: roleLine }));
+  $("#avatar").textContent = m.display_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  clear($("#user-info")).append(h("b", { text: m.display_name }), h("div", { class: "small muted", text: `${roleLine} · ${COMPANY[m.tenant_id] || m.tenant_id}` }));
+  $("#top-upload").hidden = !can("write");
+  renderDemoBar();
+  setRail(localStorage.getItem("rail") === "mini");
   renderNav();
-  loadNotes();
+  loadNotes(); loadCounts(); loadAgentTitles();
+  clearInterval(S.tick); S.tick = setInterval(() => { loadNotes(); loadCounts(); }, 60000);
   $("#ai-fab").hidden = false;
   if (!S.workflows) api("/v1/workflows").then((w) => { S.workflows = w; }).catch(() => {});
   route();
@@ -212,6 +273,7 @@ async function loadNotes() {
   try { S.notes = (await api("/v1/notifications?unread_only=true")).items || []; } catch { return; }
   const c = $("#bell-count");
   c.hidden = !S.notes.length; c.textContent = String(S.notes.length);
+  COUNTS.notes = S.notes.length; renderNav();
   $("#bell").setAttribute("aria-label", `Notifications, ${S.notes.length} unread`);
 }
 function renderBell() {
@@ -238,13 +300,151 @@ $("#bell").addEventListener("click", () => {
   if (!pop.hidden) return closeBell();
   renderBell(); pop.hidden = false; $("#bell").setAttribute("aria-expanded", "true");
 });
-document.addEventListener("click", (e) => { if (!$("#bell-wrap").contains(e.target)) closeBell(); });
+function closeUser() { $("#user-pop").hidden = true; $("#user-btn").setAttribute("aria-expanded", "false"); }
+$("#user-btn").addEventListener("click", () => {
+  const open = $("#user-pop").hidden; closeBell(); $("#user-pop").hidden = !open; $("#user-btn").setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", (e) => {
+  if (!$("#bell-wrap").contains(e.target)) closeBell();
+  if (!$("#user-wrap").contains(e.target)) closeUser();
+});
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("#bell-pop").hidden) { closeBell(); $("#bell").focus(); }
+  else if (!$("#user-pop").hidden) { closeUser(); $("#user-btn").focus(); }
   else if (!$("#ai-pop").hidden) aiOpen(false);
   else if ($("#rail").classList.contains("open")) toggleRail(false);
 });
+
+// ---------- sidebar: collapse to icons (remembered), drawer on small screens ----------
+function setRail(mini) {
+  document.body.classList.toggle("rail-mini", mini);
+  localStorage.setItem("rail", mini ? "mini" : "full");
+  const b = $("#rail-toggle"); b.setAttribute("aria-label", mini ? "Expand sidebar" : "Collapse sidebar"); b.title = (mini ? "Expand" : "Collapse") + " sidebar ([)";
+}
+$("#rail-toggle").addEventListener("click", () => setRail(!document.body.classList.contains("rail-mini")));
+const typing = (el) => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (S.me) openCmd(); return; }
+  if (e.key === "[" && !e.ctrlKey && !e.metaKey && !typing(document.activeElement) && S.me) setRail(!document.body.classList.contains("rail-mini"));
+});
+
+// ---------- command menu (Ctrl/Cmd+K): pages, a case id, or a search ----------
+const CMD = { items: [], i: 0, back: null };
+function cmdItems(q) {
+  const t = q.trim(), lq = t.toLowerCase();
+  const out = navItems().filter(([, , label]) => !lq || label.toLowerCase().includes(lq))
+    .map(([grp, href, label, , ico]) => ({ label, hint: grp || "Go to", ico, go: () => { location.hash = href; } }));
+  if (/^C-[0-9A-F]{4,}$/i.test(t)) out.unshift({ label: `Open case ${t.toUpperCase()}`, hint: "Case", ico: "case", go: () => { location.hash = `#/cases/${encodeURIComponent(t.toUpperCase())}`; } });
+  if (t.length >= 2) out.push({ label: `Search for "${t}"`, hint: "Cases and documents", ico: "search", go: () => { location.hash = "#/search?q=" + encodeURIComponent(t); } });
+  return out.slice(0, 12);
+}
+function drawCmd() {
+  const ul = clear($("#cmd-list"));
+  CMD.items = cmdItems($("#cmd-q").value); CMD.i = Math.min(CMD.i, Math.max(CMD.items.length - 1, 0));
+  if (!CMD.items.length) ul.append(h("li", { class: "cmd-none", text: "No matches. Type two letters to search." }));
+  CMD.items.forEach((it, i) => ul.append(h("li", { id: `cmd-${i}`, role: "option", "aria-selected": String(i === CMD.i), onmousedown: (e) => { e.preventDefault(); runCmd(i); } },
+    icon(it.ico), h("span", { text: it.label }), h("small", { text: it.hint }))));
+  $("#cmd-q").setAttribute("aria-activedescendant", CMD.items.length ? `cmd-${CMD.i}` : "");
+}
+function openCmd() {
+  const d = $("#cmd"); if (d.open) return;
+  CMD.back = document.activeElement; CMD.i = 0; $("#cmd-q").value = ""; drawCmd(); d.showModal(); $("#cmd-q").focus();
+}
+function runCmd(i) { const it = CMD.items[i]; $("#cmd").close(); if (it) it.go(); }
+$("#cmd-q").addEventListener("input", () => { CMD.i = 0; drawCmd(); });
+$("#cmd-q").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = CMD.items.length; if (n) { CMD.i = (CMD.i + (e.key === "ArrowDown" ? 1 : n - 1)) % n; drawCmd(); } }
+  else if (e.key === "Enter") { e.preventDefault(); runCmd(CMD.i); }
+});
+$("#cmd").addEventListener("close", () => { if (CMD.back && CMD.back.focus) CMD.back.focus(); });
+$("#cmd").addEventListener("click", (e) => { if (e.target === $("#cmd")) $("#cmd").close(); });
+$("#cmd-open").addEventListener("click", openCmd);
+
+// ---------- public demo: guided tour, then the product as a sample company ----------
+let DEMO = null;
+async function demoInfo() {
+  if (!DEMO) DEMO = await fetch("/v1/demo").then((r) => r.ok ? r.json() : { enabled: false }).catch(() => ({ enabled: false }));
+  return DEMO;
+}
+async function startDemo(user) {
+  try {
+    const out = await api("/v1/demo/session", { method: "POST", body: { user } });
+    S.csrf = out.csrf; sessionStorage.setItem("csrf", out.csrf); sessionStorage.setItem("demo", "1");
+    sessionStorage.removeItem("ai-conv"); AI.conv = null; AI.loaded = false; clear($("#ai-log"));
+    if ($("#tour").open) $("#tour").close();
+    if (location.hash && location.hash !== "#/") location.hash = "#/"; else S.me = null;
+    await boot();
+  } catch (e) { $("#signin-err").textContent = e.message; toast(e.message, true); }
+}
+async function renderDemoBar() {
+  const on = sessionStorage.getItem("demo") === "1" && (await demoInfo()).tenant === S.me.tenant_id;
+  $("#demo-bar").hidden = !on;
+  if (!on) return;
+  const sel = clear($("#demo-role"));
+  for (const p of DEMO.people) sel.append(h("option", { value: p.user_id, selected: p.user_id === S.me.user_id,
+    text: `${p.role_title}${p.department ? " (" + human(p.department) + ")" : ""}: ${p.display_name}` }));
+}
+$("#demo-role").addEventListener("change", (e) => startDemo(e.target.value));
+$("#demo-replay").addEventListener("click", () => openTour(false));
+$("#demo-exit").addEventListener("click", () => $("#signout").click());
+$("#demo-tour").addEventListener("click", () => openTour(true));
+$("#demo-skip").addEventListener("click", () => startDemo("admin"));
+
+/* Six short steps. Pictures are built from plain elements and animated in CSS (reduced motion shows them still). */
+const TOUR = [
+  { t: "Welcome to ClearLedger", d: "Supplier paperwork in. Checked, explained decisions out.", art: () => h("div", { class: "art art-hello" },
+      h("span", { class: "mark big", "aria-hidden": "true" }), h("div", { class: "orbit" }, ["PDF", "Scan", "Excel", "Voice"].map((x) => h("i", { text: x })))) },
+  { t: "Any format becomes a case", d: "PDFs, photos, spreadsheets, even voice notes. Each one is read, sorted and routed.", art: () => h("div", { class: "art art-intake" },
+      h("div", { class: "files" }, [["PDF", "invoice.pdf"], ["IMG", "receipt.jpg"], ["XLS", "statement.xlsx"], ["MP3", "voice-note.mp3"]].map(([k, n]) => h("div", { class: "file" }, h("b", { text: k }), n))),
+      h("div", { class: "arrow" }), h("div", { class: "casecard" }, h("small", { text: "C-73B8DFAF47" }), h("b", { text: "Supplier invoice" }), h("span", { class: "badge b-sys", text: "Routed to Accounts payable" }))) },
+  { t: "Every check shows its evidence", d: "Purchase order, contract price, bank details, sanctions. Each result points to the page it came from.", art: () => h("div", { class: "art art-checks" },
+      [["ok", "Matches purchase order 524"], ["ok", "Price as in the contract"], ["warn", "Bank details changed"], ["ok", "Supplier not on sanctions list"]].map(([k, x]) =>
+        h("div", { class: `chk ${k}` }, h("i", { "aria-hidden": "true" }), x, h("small", { text: "page 1" })))) },
+  { t: "People decide, never the AI", d: "The system suggests. A clerk prepares, a different auditor approves, payments releases.", art: () => h("div", { class: "art art-flow" },
+      h("div", { class: "suggest", text: "System suggests: Ready to pay" }),
+      h("div", { class: "people" }, [["CC", "Clerk", "Prepared"], ["AA", "Auditor", "Approved"], ["PP", "Payments", "Released"]].map(([i, r, st]) =>
+        h("div", { class: "who" }, h("span", { class: "avatar", text: i }), h("b", { text: r }), h("span", { class: "stamp approve", text: st }))))) },
+  { t: "Ask, and get sources", d: "A read-only assistant answers from your records and cites every fact.", art: () => h("div", { class: "art art-chat" },
+      h("div", { class: "bub u", text: "Which invoices are on hold, and why?" }), h("div", { class: "bub typing" }, h("i"), h("i"), h("i")),
+      h("div", { class: "bub a" }, "3 are on hold: bank details changed on two, one total does not add up. ", h("span", { class: "cite", text: "[1] Invoice 2442, p.1" }))) },
+  { t: "Choose who you are", d: "Every role sees its own work first. Switch any time from the bar at the top.", art: () => h("div", { class: "art art-roles" },
+      [["admin", "Administrator", "Everything, plus users and systems"], ["manager", "Manager", "Overview, waivers, purchase orders"], ["clerk", "AP clerk", "Fix exceptions, review forms"],
+       ["auditor", "Auditor", "Approve or reject invoices"], ["payments", "Payments", "Release approved payments"]].map(([u, r, x]) =>
+        h("button", { type: "button", class: "role", onclick: () => startDemo(u) }, h("b", { text: r }), h("span", { text: x })))) },
+];
+const T = { i: 0, fresh: true };
+function drawTour() {
+  const step = TOUR[T.i], last = T.i === TOUR.length - 1;
+  clear($("#tour-stage")).append(h("div", { class: "slide" }, step.art(), h("h2", { id: "tour-title", text: step.t }), h("p", { text: step.d })));
+  $("#tour-count").textContent = `${T.i + 1} of ${TOUR.length}`;
+  clear($("#tour-dots")).append(...TOUR.map((_, i) => h("i", { class: i === T.i ? "on" : i < T.i ? "done" : null })));
+  $("#tour-back").hidden = T.i === 0;
+  $("#tour-next").textContent = last ? (T.fresh ? "Start as Administrator" : "Close") : "Next";
+  $("#tour-skip").textContent = T.fresh ? "Skip tutorial" : "Close";
+}
+function openTour(fresh) { T.i = 0; T.fresh = fresh; drawTour(); $("#tour").showModal(); $("#tour-next").focus(); }
+function tourStep(n) { const i = T.i + n; if (i < 0) return; if (i >= TOUR.length) return T.fresh ? startDemo("admin") : $("#tour").close(); T.i = i; drawTour(); }
+$("#tour-next").addEventListener("click", () => tourStep(1));
+$("#tour-back").addEventListener("click", () => tourStep(-1));
+$("#tour-skip").addEventListener("click", () => { if (T.fresh) startDemo("admin"); else $("#tour").close(); });
+$("#tour").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") { e.preventDefault(); tourStep(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); tourStep(-1); }
+});
+
+// "Coming soon": parts of the product that are not built yet, marked honestly where people would look for them
+const chip = () => h("span", { class: "soon", text: "Coming soon" });
+const SOON = {
+  inbox: ["Email inbox", "Forward supplier emails to one address. Each attachment becomes a case, linked to the email it came in.", "Today: add files on the Add documents page, or connect a system."],
+  analytics: ["Analytics", "Charts and trends: spend by supplier, exceptions by check, time to approve, and ageing over time.", "Today: the Reports page has every figure as a table you can download."],
+  portal: ["Supplier portal", "Suppliers sign in to send invoices, see where each one is, and answer questions without email.", "Today: your team adds the supplier's documents for them."],
+  rules: ["Approval rules", "Change approval limits, required checks and who signs off, from this screen, with a second administrator's approval.", "Today: rules are set in the company configuration; How work flows shows them."],
+};
+function viewSoon(parts) {
+  const [t, what, today] = SOON[parts[0]] || ["Coming soon", "This part is not built yet.", ""];
+  return h("div", { class: "soon-page" }, h("span", { class: "soon", text: "Coming soon" }), h("h1", { text: t }), h("p", { text: what }), h("p", { class: "muted", text: today }),
+    h("a", { class: "btn quiet", href: "#/", text: "Back to Home" }));
+}
 
 // ---------- mobile menu ----------
 function toggleRail(open) {
@@ -261,7 +461,8 @@ $("#search-form").addEventListener("submit", (e) => {
 });
 
 // ---------- assistant: shared pieces (popup + full page) ----------
-const AGENT_TITLES = { assistant: "Orchestrator", audit: "Audit agent", procurement: "Procurement agent", payments: "Payments agent", knowledge: "Knowledge agent" };
+const AGENT_TITLES = {};  // name -> title, from the server's agent list (filled at sign-in)
+const loadAgentTitles = () => api("/v1/assistant/agents").then((i) => { for (const a of i.agents) AGENT_TITLES[a.name] = a.title; }).catch(() => {});
 const agentTitle = (n) => AGENT_TITLES[n] || n;
 
 /* Enter sends, Shift+Enter is a new line; IME composition (e.g. Hindi, Chinese input) never sends. Grows with the text. */
@@ -287,10 +488,12 @@ function citeList(cites) {
     h("div", { class: "muted", text: (c.text || "").slice(0, 260) }))));
 }
 
-function traceBox(agents) {
+function traceBox(agents, models) {
   if (!agents || !agents.length) return null;
   return h("details", { class: "trace" }, h("summary", { text: `How this was answered: ${agents.map((a) => agentTitle(a.agent)).join(", ")}` }),
+    (models || []).length ? h("p", { class: "small muted", text: `Models: ${[...new Set(models.map((m) => m.split(": ")[1]))].join(", ")}` }) : null,
     h("ul", {}, agents.map((a) => h("li", {}, h("strong", { text: agentTitle(a.agent) }), a.external ? " (external, A2A)" : "",
+      a.instruction ? h("div", { class: "small muted", text: `Task: ${a.instruction}` }) : null,
       h("ul", {}, (a.calls || []).map((c) => h("li", {}, h("code", { text: c.tool }), c.args ? ` ${JSON.stringify(c.args)}` : "",
         " ", h("span", { class: `badge ${c.ok ? "b-ok" : "b-bad"}`, text: c.ok ? `${c.results ?? ""} result(s)`.trim() : (c.error || "failed") }))))))));
 }
@@ -298,23 +501,28 @@ function traceBox(agents) {
 function msgAssistant(text, d) {
   d = d || {};
   return h("div", { class: "msg a" },
-    h("div", { class: "meta" }, "Assistant", d.mode && d.mode !== "help" ? h("span", { class: `badge ${d.mode === "model" ? "b-sys" : "b-plain"}`, text: d.mode === "model" ? `written by model (${d.provider})` : "facts only" }) : null),
+    h("div", { class: "meta" }, "Assistant", d.mode === "model" ? h("span", { class: "badge b-sys", text: "AI answer" })
+      : d.mode === "extractive" ? h("span", { class: "badge b-plain", text: "facts only" }) : null),
     h("div", { class: "body", text }),
-    (d.proposals || []).length ? h("div", { class: "props" }, d.proposals.map((p) => h("a", { class: "btn quiet", href: `#/cases/${encodeURIComponent(p.case_id)}`, text: p.label, title: p.note }))) : null,
+    (d.recommendations || []).length ? h("div", { class: "recs" }, h("strong", { text: "Recommended (a person decides)" }),
+      h("ul", {}, d.recommendations.map((r) => h("li", {}, h("a", { href: `#/cases/${encodeURIComponent(r.case_id)}`, text: r.case_id }),
+        ` — ${r.action.replace(/_/g, " ")}: ${r.reason} `, h("span", { class: "muted", text: r.citations.map((n) => `[${n}]`).join("") }))))) : null,
+    (d.proposals || []).filter((p) => p.kind === "open_case").length ? h("div", { class: "props" }, d.proposals.filter((p) => p.kind === "open_case").map((p) =>
+      h("a", { class: "btn quiet", href: `#/cases/${encodeURIComponent(p.case_id)}`, text: p.label, title: p.note }))) : null,
     d.mode === "model" ? citeList(d.citations)
       : (d.citations || []).length ? h("details", { class: "trace" }, h("summary", { text: `Sources (${d.citations.length})` }), citeList(d.citations)) : null,
-    traceBox(d.agents));
+    traceBox(d.agents, d.models));
 }
 const msgUser = (text) => h("div", { class: "msg u" }, h("div", { class: "body", text }));
 
 function msgPending() {
-  const steps = h("ol", { class: "progress" }, h("li", { text: "Choosing agents" }));
+  const steps = h("ol", { class: "progress" }, h("li", { text: "Orchestrator is planning" }));
   const el = h("div", { class: "msg a pending" }, h("div", { class: "meta" }, "Assistant", h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i"))), steps);
   el.onEvent = (ev) => {
-    if (ev.type === "route") steps.replaceChildren(h("li", { text: `Asking ${ev.agents.map(agentTitle).join(", ")}` }));
-    else if (ev.type === "agent_start") steps.append(h("li", { text: `${agentTitle(ev.agent)} is reading records` }));
+    if (ev.type === "route") steps.replaceChildren(h("li", { text: ev.agents.length ? `Plan: ${ev.agents.map(agentTitle).join(", ")}` : "Answering directly" }));
+    else if (ev.type === "agent_start") steps.append(h("li", { text: `${agentTitle(ev.agent)}: ${ev.instruction || "reading records"}` }));
     else if (ev.type === "agent_done") steps.lastChild.textContent = `${agentTitle(ev.agent)}: ${(ev.calls || []).map((c) => c.tool + (c.ok ? " ✓" : " ✗")).join(", ") || "nothing to read"}`;
-    else if (ev.type === "composing") steps.append(h("li", { text: ev.model === "none" ? `Listing ${ev.facts} fact(s)` : `Writing the answer from ${ev.facts} fact(s)` }));
+    else if (ev.type === "composing") steps.append(h("li", { text: `Orchestrator is checking ${ev.facts} fact(s) and deciding` }));
   };
   return el;
 }
@@ -324,7 +532,7 @@ async function newConversation() { return (await api("/v1/assistant/conversation
 async function streamTurn(conv, text, onEvent) {
   const r = await fetch(`/v1/assistant/conversations/${conv}/stream`, { method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf || "" }, body: JSON.stringify({ text }) });
-  if (r.status === 401) { showSignIn("Your session ended. Sign in again."); throw new ApiError(401, null); }
+  if (r.status === 401) { showSignIn(S.me ? "Your session ended. Sign in again." : ""); throw new ApiError(401, null); }
   if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null));
   const reader = r.body.getReader(), dec = new TextDecoder();
   let buf = "", final = null;
@@ -429,7 +637,7 @@ function parseHash() {
 }
 const ROUTES = {
   "": viewHome, cases: viewCases, audit: viewAudit, tasks: viewTasks, payments: viewPayments, notifications: viewNotifications,
-  assistant: viewAssistant, search: viewSearch, reports: viewReports, workflows: viewWorkflows, upload: viewUpload, crm: viewCrm, admin: viewAdmin,
+  assistant: viewAssistant, search: viewSearch, soon: viewSoon, reports: viewReports, workflows: viewWorkflows, upload: viewUpload, crm: viewCrm, admin: viewAdmin,
 };
 async function route() {
   if (!S.me) return;
@@ -441,7 +649,7 @@ async function route() {
   if (onAssistant) aiOpen(false);
   const main = clear($("#main"));
   const fn = ROUTES[parts[0] || ""] || viewNotFound;
-  main.append(h("p", { class: "muted", text: "Loading..." }));
+  main.append(h("div", { class: "loading", "aria-busy": "true" }, h("span", { class: "sr-only", text: "Loading" }), h("i"), h("i"), h("i")));
   try {
     const node = await fn(parts.slice(1), params);
     clear(main).append(node);
@@ -451,7 +659,7 @@ async function route() {
       e.requestId ? h("p", { class: "small muted", text: `Request ${e.requestId}` }) : "");
   }
   const h1 = main.querySelector("h1");
-  document.title = (h1 ? h1.textContent + " | " : "") + "Invoice assurance";
+  document.title = (h1 ? h1.textContent + " · " : "") + "ClearLedger";
 }
 window.addEventListener("hashchange", () => { route(); $("#main").focus({ preventScroll: true }); window.scrollTo(0, 0); });
 
@@ -499,7 +707,9 @@ function table(rows, cols, { caption, empty = "Nothing here." } = {}) {
   const numeric = (k) => /^(amount|n|total|open|overdue|critical|count|cases|contacts)$/.test(k);
   return h("div", { class: "tbl-wrap" }, h("table", {}, caption ? h("caption", { text: caption }) : null,
     h("thead", {}, h("tr", {}, cols.map(([k, l]) => h("th", { scope: "col", class: numeric(k) ? "num" : null, text: l })))),
-    h("tbody", {}, rows.map((r) => h("tr", {}, cols.map(([k, , f]) => h("td", { class: numeric(k) ? "num" : null }, f ? f(r) : fmt(k, r))))))));
+    h("tbody", {}, rows.map((r) => h("tr", r.case_id ? { class: "rowlink", onclick: (e) => {
+      if (!e.target.closest("a,button,input,select,label,summary")) location.hash = `#/cases/${encodeURIComponent(r.case_id)}`; } } : {},
+      cols.map(([k, , f]) => h("td", { class: [numeric(k) ? "num" : "", /(_at|_date|_id|^ts|^amount|^state|^priority|^status|^recommendation)$/.test(k) ? "nw" : ""].join(" ").trim() || null }, f ? f(r) : fmt(k, r))))))));
 }
 function kv(obj, skip = []) {
   return h("dl", { class: "kv" }, Object.entries(obj || {}).filter(([k]) => !skip.includes(k))
@@ -533,32 +743,52 @@ async function workflows() { if (!S.workflows) S.workflows = await api("/v1/work
 // ---------- home ----------
 async function viewHome() {
   const d = await api("/v1/dashboard");
-  const m = S.me;
-  const wrap = h("div", {}, head(`Good to see you, ${m.display_name.split(" ")[0]}`));
-  wrap.append(h("p", { class: "muted", text: homeIntro(m) }));
-  const tiles = [];
-  const stat = (n, l, href) => tiles.push(h("div", { class: "stat" }, h("div", { class: "n" }, href ? h("a", { href, text: String(n) }) : String(n)), h("div", { class: "l", text: l })));
+  const m = S.me, hr = new Date().getHours();
+  const hello = `${hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"}, ${m.display_name.split(" ")[0]}`;
   const count = (pred) => (d.by_state || []).filter(pred).reduce((a, r) => a + Number(r.n || 0), 0);
-  if (can("audit.decide")) stat(count((r) => r.state === "awaiting_audit"), "Waiting for audit", "#/audit");
-  if (can("case.work")) stat(count((r) => /exceptions|form_review|triage/.test(r.state)), "Need a clerk", "#/cases?open_only=true");
+  const tiles = [];
+  const kpi = (n, l, href, sub, tone) => tiles.push(h("a", { class: `kpi${tone && Number(n) ? " " + tone : ""}`, href },
+    h("span", { class: "kpi-l", text: l }), h("span", { class: "kpi-n", text: String(n) }), sub ? h("span", { class: "kpi-s", text: sub }) : null));
+  const primary = [];
+  const overview = ["admin", "manager"].includes(m.role);
+  if (overview && !can("audit.decide")) kpi(count((r) => r.state === "awaiting_audit"), "Waiting for audit", "#/audit?state=awaiting_audit", "With the auditors");
+  if (overview && !can("case.work")) kpi(count((r) => /exceptions|form_review|triage/.test(r.state)), "Need a clerk", "#/cases?open_only=true", "Exceptions, forms, triage");
+  if (overview) { const q = (d.payments || []).find((p) => p.status === "queued"); if (!can("payment.release")) kpi(q ? q.n : 0, "Payments queued", "#/payments", q ? `Total ${q.amount}` : "Queue is empty"); }
+  if (can("audit.decide")) { kpi(count((r) => r.state === "awaiting_audit"), "Waiting for your audit", "#/audit", "Approve, reject or return"); primary.push(h("a", { class: "btn", href: "#/audit", text: "Open audit queue" })); }
+  if (can("case.work")) kpi(count((r) => /exceptions|form_review|triage/.test(r.state)), "Need a clerk", "#/cases?open_only=true", "Exceptions, forms, triage");
   if (can("payment.release")) {
     const q = (d.payments || []).find((p) => p.status === "queued");
-    stat(q ? q.n : 0, `Payments to release${q ? " (" + q.amount + ")" : ""}`, "#/payments");
+    kpi(q ? q.n : 0, "Payments to release", "#/payments", q ? `Total ${q.amount}` : "Queue is empty");
+    primary.push(h("a", { class: "btn", href: "#/payments", text: "Review payments" }));
   }
   if (m.department) {
     const dep = (d.departments || []).find((x) => x.department === m.department);
-    if (dep) { stat(dep.open, `Open ${human(m.department)} tasks`, `#/tasks?department=${m.department}`); stat(dep.overdue, "Overdue tasks", `#/tasks?department=${m.department}`); }
+    if (dep) { kpi(dep.open, `Open ${human(m.department)} tasks`, `#/tasks?department=${m.department}`); kpi(dep.overdue, "Overdue tasks", `#/tasks?department=${m.department}`, "Past their due date", "bad"); }
   }
-  if (typeof d.on_hold === "number") stat(d.on_hold, "On hold", "#/cases?state=on_hold");
-  wrap.append(h("div", { class: "stats" }, tiles));
-  if (can("admin") || can("finding.waive")) wrap.append(await supplierChangesPanel());
-  if (d.recent && d.recent.length) {
-    wrap.append(h("h2", { text: "Recently updated" }),
-      table(d.recent, [["case_id", "Case"], ["title", "Title"], ["state", "State"], ["priority", "Priority"], ["amount", "Amount"], ["recommendation", "System suggests"], ["updated_at", "Updated"]]));
-  }
-  const rest = { ...d }; delete rest.recent; delete rest.on_hold;
-  if (rest.by_state) rest.by_state = rest.by_state.map((r) => ({ workflow: r.workflow, state: r.state, n: r.n }));
-  wrap.append(generic(rest));
+  if (typeof d.on_hold === "number") kpi(d.on_hold, "On hold", "#/cases?state=on_hold", "Waiting on a fix or reply", "warn");
+  if (can("write")) primary.push(h("a", { class: "btn quiet", href: "#/upload" }, icon("upload"), "Add documents"));
+
+  const side = [];
+  const flags = (d.risk_flags || []).slice(0, 6);
+  if (flags.length) side.push(h("section", { class: "card" }, h("h2", { text: "Top risk flags" }),
+    h("ul", { class: "bars" }, flags.map((f) => { const max = Number(flags[0].n) || 1; const bar = h("i");
+      bar.style.width = `${Math.max(4, Math.round(100 * Number(f.n) / max))}%`; // CSSOM, allowed by the CSP
+      return h("li", {}, h("span", { text: human(f.flag) }), h("b", { text: String(f.n) }), h("span", { class: "bar" }, bar)); }))));
+  const recs = d.recommendations || [];
+  if (recs.length) side.push(h("section", { class: "card" }, h("h2", { text: "Payment requests by suggestion" }),
+    h("ul", { class: "plain" }, recs.map((r) => h("li", { class: "spread" }, recBadge(r.recommendation === "n/a" ? "" : r.recommendation) || h("span", { class: "muted", text: "Not checked yet" }), h("b", { text: String(r.n) }))))));
+
+  const wrap = h("div", { class: "home" }, h("div", { class: "page-head" },
+    h("div", {}, h("h1", { text: hello }), h("p", { class: "sub", text: homeIntro(m) })), primary.length ? h("div", { class: "row" }, primary) : null));
+  if (tiles.length) wrap.append(h("div", { class: "kpis" }, tiles));
+  if (can("admin") || can("finding.waive")) { const sc = await supplierChangesPanel(); if (!sc.querySelector(".empty")) wrap.append(sc); }
+  wrap.append(h("div", { class: "split" },
+    h("section", {}, h("div", { class: "sec-head" }, h("h2", { text: "Recently updated" }), h("a", { href: "#/cases", text: "View all" })),
+      table(d.recent, [["case_id", "Case"], ["title", "Title"], ["state", "State"], ["amount", "Amount"], ["recommendation", "Suggests"], ["updated_at", "Updated"]],
+        { empty: "No cases yet. Add documents to open the first one." })),
+    side.length ? h("aside", { class: "side" }, side) : null));
+  wrap.append(h("details", { class: "more" }, h("summary", { text: "Breakdown by kind of work and state" }),
+    table((d.by_state || []).map((r) => ({ workflow: r.workflow, state: r.state, n: r.n })), [["workflow", "Kind of work"], ["state", "State"], ["n", "Cases"]])));
   return wrap;
 }
 function homeIntro(m) {
@@ -568,7 +798,7 @@ function homeIntro(m) {
     payments: "Release audited payments in the payment system, then record it here. This system never moves money.",
     dept_staff: "Work your department's tasks: goods checks, stock issues and hazards.",
     manager: "Waive soft findings, approve purchase orders and reopen cases when needed.",
-    admin: "Manage users, connected tools and imports.",
+    admin: "Manage users, your company's systems, connected tools and imports.",
   }[m.role] || "";
 }
 
@@ -577,31 +807,44 @@ async function viewAudit(_, params) { if (!params.has("state")) params.set("stat
 async function viewCases(_, params, title = "Work queue") {
   const wf = await workflows();
   const p = Object.fromEntries(params);
+  const audit = title === "Audit queue", base = audit ? "#/audit?" : "#/cases?";
   const limit = 50, offset = Number(p.offset || 0);
   const data = await api("/v1/cases?" + qs({ state: p.state, workflow: p.workflow, department: p.department, q: p.q, mine: p.mine, open_only: p.open_only, limit, offset }));
   const allStates = [...new Set(Object.values(wf.workflows).flatMap((w) => Object.keys(w.states)))].sort();
+  const views = audit ? [["Waiting for audit", { state: "awaiting_audit" }], ["All cases", { state: "" }]]
+    : [["Open", { open_only: "true" }], ["Assigned to me", { mine: "true", open_only: "true" }], ["On hold", { state: "on_hold" }], ["All", {}]];
+  const cur = (v) => ["state", "mine", "open_only"].every((k) => (v[k] || "") === (p[k] || "")) && !p.workflow && !p.department;
+  const tabs = h("nav", { class: "seg", "aria-label": "Views" }, views.map(([l, v]) =>
+    h("a", { href: base + qs({ ...v, q: p.q }), "aria-current": cur(v) ? "page" : null, text: l })));
+  const find = h("form", { class: "find", role: "search" }, h("label", { for: "f-q", class: "sr-only", text: "Find in this list" }),
+    icon("search"), h("input", { id: "f-q", name: "q", type: "search", placeholder: "Case, title or supplier", value: p.q || "" }));
+  find.addEventListener("submit", (e) => { e.preventDefault(); const n = new URLSearchParams(params); n.delete("offset"); n.set("q", e.target.q.value.trim()); location.hash = base + qs(Object.fromEntries(n)); });
+  const nAdv = ["workflow", "department"].filter((k) => p[k]).length + (views.some(([, v]) => cur(v)) ? 0 : ["state", "mine", "open_only"].filter((k) => p[k]).length);
   const form = h("form", { class: "filters" },
-    h("div", {}, h("label", { for: "f-q", text: "Case, title or supplier" }), h("input", { id: "f-q", name: "q", type: "search", value: p.q || "" })),
     sel("f-workflow", "Kind of work", [["", "All"], ...Object.entries(wf.workflows).map(([k, w]) => [k, w.title])], p.workflow),
     sel("f-state", "State", [["", "Any"], ...allStates.map((s) => [s, human(s)])], p.state),
     sel("f-department", "Department", [["", "Any"], ...Object.entries(wf.departments || {}).map(([k, v]) => [k, typeof v === "string" ? v : human(k)])], p.department),
     h("label", { class: "inline" }, h("input", { type: "checkbox", name: "mine", checked: p.mine === "true" }), "Mine only"),
     h("label", { class: "inline" }, h("input", { type: "checkbox", name: "open_only", checked: p.open_only === "true" }), "Open only"),
-    h("button", { class: "btn", type: "submit", text: "Filter" }));
+    h("button", { class: "btn", type: "submit", text: "Apply" }),
+    nAdv ? h("a", { href: base, class: "small", text: "Clear filters" }) : null);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target;
-    const base = title === "Audit queue" ? "#/audit?" : "#/cases?";
-    location.hash = base + qs({ q: f.q.value.trim(), workflow: f["f-workflow"].value, state: f["f-state"].value,
+    location.hash = base + qs({ q: p.q, workflow: f["f-workflow"].value, state: f["f-state"].value,
       department: f["f-department"].value, mine: f.mine.checked ? "true" : "", open_only: f.open_only.checked ? "true" : "" });
   });
-  const go = (off) => { const n = new URLSearchParams(params); n.set("offset", off); location.hash = (title === "Audit queue" ? "#/audit?" : "#/cases?") + n; };
-  return h("div", {}, head(title), form,
+  const go = (off) => { const n = new URLSearchParams(params); n.set("offset", off); location.hash = base + n; };
+  const shown = data.items.length;
+  return h("div", {}, head(title, can("write") && !audit ? h("a", { class: "btn", href: "#/upload" }, icon("upload"), "Add documents") : null),
+    h("div", { class: "toolbar" }, tabs, find,
+      h("details", { class: "filter-pop", open: nAdv > 0 }, h("summary", { class: "btn quiet" }, "Filters", nAdv ? h("span", { class: "nav-n", text: String(nAdv) }) : null), form),
+      h("button", { class: "btn quiet", type: "button", disabled: true, title: "Select several cases and act on them together" }, "Bulk actions", chip())),
     table(data.items, [["case_id", "Case"], ["title", "Title"], ["workflow", "Kind", (r) => (wf.workflows[r.workflow] || {}).title || r.workflow],
-      ["state", "State"], ["priority", "Priority"], ["due_at", "Due"], ["amount", "Amount"], ["recommendation", "System suggests"],
+      ["state", "State"], ["priority", "Priority"], ["due_at", "Due"], ["amount", "Amount"], ["recommendation", "Suggests"],
       ["risk_flags", "Risk flags", (r) => (r.risk_flags || []).map((f) => h("span", { class: "badge b-warn", text: human(f) })).reduce((a, x) => (a.push(x, " "), a), [])],
-      ["owner", "Assigned to"]], { empty: "No cases match. Clear a filter to see more." }),
-    h("div", { class: "pager" },
+      ["owner", "Assigned to"]], { empty: p.q || nAdv ? "No cases match these filters." : "Nothing here right now." }),
+    h("div", { class: "pager" }, h("span", { class: "small muted", text: shown ? `Showing ${offset + 1}–${offset + shown}` : "" }),
       offset > 0 ? h("button", { class: "btn quiet", type: "button", text: "Previous", onclick: () => go(Math.max(0, offset - limit)) }) : null,
       data.has_more ? h("button", { class: "btn quiet", type: "button", text: "Next", onclick: () => go(offset + limit) }) : null));
 }
@@ -614,7 +857,7 @@ async function viewCase(id) {
   const root = h("div", {});
 
   // header
-  root.append(h("p", { class: "small" }, h("a", { href: "#/cases", text: "Work queue" })));
+  root.append(h("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, h("a", { href: "#/cases", text: "Work queue" }), h("span", { "aria-hidden": "true", text: "/" }), h("span", { text: c.case_id })));
   add(root, [h("div", { class: "case-head" },
     h("div", {}, h("h1", { text: c.title || c.case_id }),
       h("div", { class: "case-meta" }, h("span", { class: "mono", text: c.case_id }), h("span", { text: wf.title || c.workflow }),
@@ -684,16 +927,18 @@ function whyBlocked(a) {
 function actionBar(d, reload) {
   const acts = d.actions || [];
   if (!acts.length) return h("p", { class: "muted small", text: "No actions in this state." });
-  return h("div", { class: "actions" }, acts.map((a) => {
-    const who = PERMISSION_WHO[a.permission] || human(a.permission);
-    const decisive = /approve|release|reject|confirm/.test(a.action), signs = /approve|release/.test(a.action);
-    const btn = h("button", { type: "button", class: "btn" + (/reject/.test(a.action) ? " danger" : decisive ? " go" : " quiet"), text: a.label || human(a.action),
-      "aria-disabled": a.permitted ? null : "true", "aria-describedby": a.permitted ? null : `why-${a.action}`,
-      onclick: () => { if (a.permitted) runAction(d, a, reload); } });
-    return h("div", { class: "act" }, btn,
-      a.permitted ? (signs ? h("span", { class: "act-off", text: `Signed as ${S.me.display_name}` }) : null)
-        : h("span", { class: "act-off", id: `why-${a.action}`, text: whyBlocked(a) }));
-  }));
+  const mine = acts.filter((a) => a.permitted), others = acts.filter((a) => !a.permitted);
+  // steps the user cannot take are summarised once per reason, not shown as dead buttons
+  const why = new Map();
+  for (const a of others) { const r = whyBlocked(a); why.set(r, [...(why.get(r) || []), a.label || human(a.action)]); }
+  return h("div", {},
+    mine.length ? h("div", { class: "actions" }, mine.map((a) => {
+      const decisive = /approve|release|reject|confirm/.test(a.action), signs = /approve|release/.test(a.action);
+      const btn = h("button", { type: "button", class: "btn" + (/reject/.test(a.action) ? " danger" : decisive ? " go" : " quiet"), text: a.label || human(a.action),
+        onclick: () => runAction(d, a, reload) });
+      return h("div", { class: "act" }, btn, signs ? h("span", { class: "act-off", text: `Signed as ${S.me.display_name}` }) : null);
+    })) : null,
+    [...why].map(([r, labels]) => h("p", { class: "blocked" }, h("b", { text: labels.join(", ") }), " — ", r)));
 }
 async function runAction(d, a, reload, preset = {}) {
   const c = d.case;
@@ -1010,8 +1255,8 @@ async function viewTasks(_, params) {
 async function viewPayments(_, params) {
   const status = params.get("status") || "queued";
   const data = await api("/v1/payments?status=" + status);
-  const tabs = h("div", { class: "row" }, ["queued", "released", "rejected", "cancelled"].map((s) =>
-    h("a", { class: "btn " + (s === status ? "" : "quiet"), href: `#/payments?status=${s}`, "aria-current": s === status ? "page" : null, text: human(s) })));
+  const tabs = h("nav", { class: "seg", "aria-label": "Payment status" }, ["queued", "released", "rejected", "cancelled"].map((s) =>
+    h("a", { href: `#/payments?status=${s}`, "aria-current": s === status ? "page" : null, text: human(s) })));
   const reload = () => route();
   const act = (r, action, label) => async () => {
     const d = { case: { case_id: r.case_id, version: r.version } };
@@ -1021,15 +1266,17 @@ async function viewPayments(_, params) {
   if (status === "queued" && can("payment.release")) cols.push(["_", "Decision", (r) => h("div", { class: "row" },
     h("button", { class: "btn go", type: "button", text: "Release", onclick: act(r, "release_payment", "Release payment") }),
     h("button", { class: "btn danger", type: "button", text: "Reject", onclick: act(r, "reject_payment", "Reject payment") }))]);
-  return h("div", {}, head("Payments"), h("p", { class: "muted", text: data.note || "" }), tabs,
-    h("p", {}, h("b", { text: `Total ${status}: ${data.total ?? ""}` })), table(data.items, cols, { empty: `No ${status} payments.` }));
+  return h("div", {}, head("Payments"), h("p", { class: "sub", text: data.note || "" }),
+    h("div", { class: "toolbar" }, tabs, h("span", { class: "total" }, `Total ${status}: `, h("b", { text: String(data.total ?? "") }))),
+    table(data.items, cols, { empty: `No ${status} payments.` }));
 }
 
 // ---------- notifications ----------
 async function viewNotifications() {
   const data = await api("/v1/notifications?unread_only=false");
   const unread = data.items.filter((n) => !n.read_at).map((n) => n.id);
-  return h("div", {}, head("Notifications", unread.length ? h("button", { class: "btn quiet", type: "button", text: "Mark all read", onclick: async () => { await markRead(unread); route(); } }) : null),
+  return h("div", {}, head("Notifications", unread.length ? h("button", { class: "btn quiet", type: "button", text: "Mark all read", onclick: async () => { await markRead(unread); route(); } }) : null,
+      h("button", { class: "btn quiet", type: "button", disabled: true, title: "Get these by email or Slack" }, "Email and Slack alerts", chip())),
     table(data.items, [["message", "Message"], ["case_id", "Case"], ["ts", "When"], ["read_at", "Read", (r) => r.read_at ? fmtDate(r.read_at) : h("span", { class: "badge b-sys", text: "Unread" })]], { empty: "No notifications." }));
 }
 
@@ -1058,9 +1305,10 @@ async function viewReports(_, params) {
   const data = await api(`/v1/reports/${kind}`);
   return h("div", {}, head("Reports",
       h("button", { class: "btn quiet", type: "button", text: `Download ${kind}.xlsx`, onclick: () => download(`/v1/reports/${kind}?format=xlsx`, `${kind}.xlsx`) }),
+      h("button", { class: "btn quiet", type: "button", disabled: true, title: "Email this report on a schedule" }, "Schedule by email", chip()),
       can("audit") ? h("button", { class: "btn quiet", type: "button", text: "Export audit trail (JSON)", onclick: auditExport }) : null),
-    h("div", { class: "row" }, kinds.map((k) => h("a", { class: "btn " + (k === kind ? "" : "quiet"), href: `#/reports?kind=${k}`, "aria-current": k === kind ? "page" : null, text: human(k) }))),
-    h("h2", { text: human(kind) }), table(data.rows, null, { empty: "No rows in this report." }));
+    h("div", { class: "toolbar" }, h("nav", { class: "seg", "aria-label": "Report" }, kinds.map((k) => h("a", { href: `#/reports?kind=${k}`, "aria-current": k === kind ? "page" : null, text: human(k) })))),
+    table(data.rows, null, { empty: "No rows in this report." }));
 }
 async function auditExport() {
   const out = await attempt(() => api("/v1/audit/export"));
@@ -1073,7 +1321,7 @@ async function auditExport() {
 // ---------- workflows ----------
 async function viewWorkflows() {
   const wf = await workflows();
-  const root = h("div", {}, head("How work flows"), h("p", { class: "muted", text: "Each kind of document follows these states. Actions marked automatic are taken by the system; everything else is a person's decision, and sign-offs always need a person." }));
+  const root = h("div", {}, head("How work flows", can("admin") ? h("a", { class: "btn quiet", href: "#/soon/rules" }, "Edit rules", chip()) : null), h("p", { class: "muted", text: "Each kind of document follows these states. Actions marked automatic are taken by the system; everything else is a person's decision, and sign-offs always need a person." }));
   for (const [name, w] of Object.entries(wf.workflows)) {
     const term = new Set(w.terminal || []);
     add(root, [h("section", { class: "wf", "aria-labelledby": `wf-${name}` },
@@ -1194,12 +1442,13 @@ async function viewSupplier(id) {
 async function viewAdmin(parts) {
   if (!can("admin")) return h("div", {}, head("Administration"), h("p", { text: "Only administrators can open this page." }));
   if (parts[0] === "tools") return viewTools(parts[1]);
-  if (parts[0] === "import") return viewImport();
+  if (parts[0] === "import") return parts[1] ? viewImportBatch(parts[1]) : viewImport();
+  if (parts[0] === "sources") return viewSources();
   return viewUsers();
 }
-const ROLES = [["ap_clerk", "AP clerk"], ["auditor", "Auditor"], ["payments", "Payments"], ["dept_staff", "Department staff"], ["manager", "Manager"], ["admin", "Administrator"]];
 async function viewUsers() {
   const [data, wf] = await Promise.all([api("/v1/users"), workflows()]);
+  const ROLES = data.roles;  // [id, title] from the server's role list
   const depts = [["", "None"], ...Object.entries(wf.departments || {}).map(([k, v]) => [k, typeof v === "string" ? v : human(k)])];
   const users = data.users || data.items || [];
   const create = async () => {
@@ -1455,6 +1704,80 @@ function renderPreview(out, p) {
         toast("Import applied.");
       }
     } })));
+}
+
+// ---------- company systems (Odoo, Zoho Books): read-only pull into import previews ----------
+const SOURCE_KINDS = [["odoo", "Odoo"], ["zoho_books", "Zoho Books"]];
+const SOURCE_LATER = ["SAP", "QuickBooks", "Tally"];  // shown in the picker as coming soon
+const ZOHO_REGIONS = [["in", "India (zoho.in)"], ["com", "United States (zoho.com)"], ["eu", "Europe (zoho.eu)"], ["com.au", "Australia"], ["jp", "Japan"], ["ca", "Canada"], ["sa", "Saudi Arabia"]];
+async function connectSource(existing) {
+  const kind = existing ? existing.kind : (await ask("Connect a system", [{ name: "kind", label: "Which system?", type: "select", options: [...SOURCE_KINDS, ...SOURCE_LATER.map((n) => [n, `${n} (coming soon)`, true])], required: true }],
+    { submit: "Next", intro: "We only read suppliers and their contacts. Nothing is ever written to your system." }) || {}).kind;
+  if (!kind) return;
+  const c = (existing && existing.config) || {};
+  const common = [{ name: "source_id", label: "Short id", required: true, value: existing ? existing.source_id : kind === "odoo" ? "odoo" : "zoho-books", hint: "Lower-case letters, digits and dashes." },
+    { name: "name", label: "Name", required: true, value: existing ? existing.name : SOURCE_KINDS.find(([k]) => k === kind)[1] }];
+  const keep = existing ? " Leave empty to keep the saved one." : "";
+  const fields = kind === "odoo" ? [...common,
+    { name: "url", label: "Odoo address", required: true, value: existing ? existing.base_url : "https://", hint: "For example https://yourcompany.odoo.com" },
+    { name: "database", label: "Database name", required: true, value: c.database || "" },
+    { name: "username", label: "User (login e-mail)", required: true, value: c.username || "" },
+    { name: "api_key", label: "API key", type: "password", required: !existing, hint: "Odoo: Preferences, Account Security, New API Key." + keep }]
+    : [...common,
+    { name: "organization_id", label: "Organization id", required: true, value: c.organization_id || "", hint: "Zoho Books: Settings, Organization Profile." },
+    { name: "region", label: "Data centre", type: "select", options: ZOHO_REGIONS, required: true, value: c.region || "in" },
+    { name: "client_id", label: "Client id", required: !existing, hint: "From a Self Client in the Zoho API console." + keep },
+    { name: "client_secret", label: "Client secret", type: "password", required: !existing },
+    { name: "refresh_token", label: "Refresh token", type: "password", required: !existing, hint: "Scope ZohoBooks.contacts.READ is enough." }];
+  const v = await ask(existing ? `Change ${existing.name}` : `Connect ${SOURCE_KINDS.find(([k]) => k === kind)[1]}`, fields, { submit: "Save" });
+  if (!v) return;
+  const secretKeys = kind === "odoo" ? ["api_key"] : ["client_id", "client_secret", "refresh_token"];
+  const secret = secretKeys.every((k) => v[k]) ? Object.fromEntries(secretKeys.map((k) => [k, v[k]])) : null;
+  const body = { kind, name: v.name, ...(kind === "odoo" ? { url: v.url, database: v.database, username: v.username } : { organization_id: v.organization_id, region: v.region }), ...(secret ? { secret } : {}) };
+  const out = await attempt(() => api(`/v1/sources/${encodeURIComponent(v.source_id.trim().toLowerCase())}`, { method: "PUT", body }), "Saved.");
+  if (out) route();
+}
+async function viewSources() {
+  const data = await api("/v1/sources");
+  const act = (s, what) => async () => {
+    if (what === "test") { const o = await attempt(() => api(`/v1/sources/${encodeURIComponent(s.source_id)}/test`, { method: "POST" })); if (o) toast(o.message, !o.ok); return; }
+    if (what === "sync") {
+      toast(`Reading from ${s.name}...`);
+      const o = await attempt(() => api(`/v1/sources/${encodeURIComponent(s.source_id)}/sync`, { method: "POST" }));
+      if (o) { toast(Object.keys(o.batches).length ? "Read. Review the previews below." : "Nothing to import."); route(); }
+      return;
+    }
+    const ok = await ask(`Remove ${s.name}?`, [], { submit: "Remove", intro: "The connection and its saved credential are removed. Records already imported stay." });
+    if (ok && await attempt(() => api(`/v1/sources/${encodeURIComponent(s.source_id)}`, { method: "DELETE" }), "Removed.")) route();
+  };
+  const last = (s) => {
+    const l = s.last_sync;
+    if (!l) return "Never";
+    if (!l.ok) return h("span", { class: "err", text: `${fmtDate(l.at)}: ${l.error}` });
+    const links = Object.entries(l.batches || {}).map(([e, b]) => h("a", { href: `#/admin/import/${encodeURIComponent(b.batch_id)}`, text: `${human(e)}: ${b.counts.new} new, ${b.counts.conflict} changed` }));
+    return h("span", {}, fmtDate(l.at), links.length ? h("br") : null, ...links.flatMap((a, i) => i ? [", ", a] : [a]));
+  };
+  return h("div", {}, head("Company systems", h("button", { class: "btn", type: "button", text: "Connect a system", onclick: () => connectSource(null) })),
+    h("p", { class: "muted", text: "Connect your accounting system to bring in suppliers and their contacts. We only read; every sync becomes a preview you review and apply, and bank details never come from here (they change only with a second person's approval). Connected systems are read again every 6 hours." }),
+    h("p", { class: "small" }, "Brings in: suppliers and contacts. Purchase orders and bills ", chip()),
+    table(data.sources, [["name", "System", (s) => h("span", {}, h("b", { text: s.name }), h("div", { class: "small muted", text: `${SOURCE_KINDS.find(([k]) => k === s.kind)?.[1] || s.kind}, ${s.base_url}` }))],
+      ["enabled", "Status", (s) => s.enabled ? h("span", { class: "badge b-ok", text: "On" }) : h("span", { class: "badge b-plain", text: "Off" })],
+      ["last_sync", "Last read", last],
+      ["_", "", (s) => h("div", { class: "row" },
+        h("button", { class: "btn quiet", type: "button", text: "Test", onclick: act(s, "test") }),
+        h("button", { class: "btn", type: "button", text: "Sync now", onclick: act(s, "sync") }),
+        h("button", { class: "link", type: "button", text: "Change", onclick: () => connectSource(s) }),
+        h("button", { class: "link", type: "button", text: "Remove", onclick: act(s, "remove") }))]],
+    { empty: "No systems connected yet. Connect Odoo or Zoho Books to bring in your suppliers." }));
+}
+async function viewImportBatch(id) {
+  const out = h("div", { "aria-live": "polite" });
+  const p = await api(`/v1/imports/${encodeURIComponent(id)}`);
+  if (p.status !== "preview") return h("div", {}, head("Import"), h("p", {}, h("a", { href: "#/admin/sources", text: "Company systems" })),
+    h("p", { text: `This import is already ${human(p.status)}.` }));
+  renderPreview(out, p);
+  return h("div", {}, head("Review import"), h("p", { class: "small" }, h("a", { href: "#/admin/sources", text: "Company systems" })),
+    h("p", { class: "muted", text: `From ${p.source}. Nothing has changed yet: check the rows, then apply.` }), out);
 }
 
 // cases detail needs its own segment

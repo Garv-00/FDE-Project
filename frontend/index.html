@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Invoice assurance</title>
+<title>ClearLedger</title>
+<meta name="theme-color" content="#f6f7f9">
+<link rel="preload" href="/static/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <script src="/static/app.js" defer></script>
@@ -12,45 +14,104 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <section id="signin" class="signin" aria-labelledby="signin-title" hidden>
-  <h1 id="signin-title">Invoice assurance</h1>
-  <p class="muted">Sign in to review invoices, purchase orders and department work.</p>
-  <form id="signin-form" novalidate>
-    <div><label for="si-tenant">Company</label>
-      <select id="si-tenant" name="tenant" required>
-        <option value="wwi">Wide World Importers (wwi)</option>
-        <option value="nwt">Northwind Traders (nwt)</option>
-      </select></div>
-    <div><label for="si-user">User name</label><input id="si-user" name="user" autocomplete="username" required></div>
-    <div><label for="si-pass">Password</label><input id="si-pass" name="password" type="password" autocomplete="current-password" required></div>
-    <p id="signin-err" class="err" role="alert"></p>
-    <button class="btn" type="submit">Sign in</button>
-  </form>
+  <div class="signin-brand">
+    <div class="logo"><span class="mark" aria-hidden="true"></span>ClearLedger</div>
+    <div class="signin-pitch">
+      <h2>Every invoice checked. Every payment decided by a person.</h2>
+      <ul>
+        <li>Supplier paperwork in any format becomes a tracked case.</li>
+        <li>Each check cites the file and page it came from.</li>
+        <li>The system recommends; your team approves and releases.</li>
+      </ul>
+    </div>
+    <p class="signin-foot">Read-only AI · Row-level security per company · Tamper-evident audit trail</p>
+  </div>
+  <div class="signin-form">
+    <div class="signin-col">
+    <section class="demo-cta" id="demo-cta" aria-labelledby="demo-cta-h" hidden>
+      <h2 id="demo-cta-h">Exploring ClearLedger?</h2>
+      <p>No sign-up. A 1-minute guided tour, then the full product with a sample company.</p>
+      <button class="btn lg" id="demo-tour" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Take the guided tour</button>
+      <button class="link small" id="demo-skip" type="button">Skip the tour and open the demo</button>
+    </section>
+    <div class="or" id="demo-or" hidden><span>or sign in with your account</span></div>
+    <form id="signin-form" novalidate>
+      <h1 id="signin-title">Sign in</h1>
+      <p class="muted">Use the account your administrator gave you.</p>
+      <div><label for="si-tenant">Company</label>
+        <select id="si-tenant" name="tenant" required>
+          <option value="wwi">Wide World Importers</option>
+          <option value="nwt">Northwind Traders</option>
+        </select></div>
+      <div><label for="si-user">User name</label><input id="si-user" name="user" autocomplete="username" required></div>
+      <div><label for="si-pass">Password</label><input id="si-pass" name="password" type="password" autocomplete="current-password" required></div>
+      <p id="signin-err" class="err" role="alert"></p>
+      <button class="btn lg" type="submit">Sign in</button>
+    </form>
+    </div>
+  </div>
 </section>
 
 <div id="app" class="shell" hidden>
   <aside id="rail" class="rail" aria-label="Main navigation">
-    <div class="brand">Invoice assurance</div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span class="brand-name">ClearLedger</span></div>
     <div class="co" id="rail-co"></div>
     <nav><ul id="nav"></ul></nav>
+    <button class="rail-toggle" id="rail-toggle" type="button" aria-label="Collapse sidebar" title="Collapse sidebar ([)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
   </aside>
-  <div>
+  <div class="work">
+    <div class="demo-bar" id="demo-bar" hidden>
+      <span class="badge b-sys">Demo</span>
+      <span class="demo-co">Northwind Traders, sample data shared by all visitors</span>
+      <label for="demo-role" class="demo-as">You are</label>
+      <select id="demo-role" aria-describedby="demo-role-hint"></select>
+      <span class="sr-only" id="demo-role-hint">Switching role signs you in as that demo person.</span>
+      <button class="link" id="demo-replay" type="button">Replay tour</button>
+      <button class="link" id="demo-exit" type="button">Exit demo</button>
+    </div>
     <header class="top">
-      <button class="btn quiet menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="rail">Menu</button>
+      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <form id="search-form" role="search">
         <label for="search-q" class="sr-only">Search documents and cases</label>
-        <input id="search-q" type="search" placeholder="Search documents and cases" minlength="2">
-        <button class="btn quiet" type="submit">Search</button>
+        <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+        <input id="search-q" type="search" placeholder="Search cases, suppliers, documents" minlength="2" autocomplete="off">
+        <button class="kbd-hint" id="cmd-open" type="button" aria-label="Open command menu" title="Command menu"><kbd>Ctrl</kbd><kbd>K</kbd></button>
       </form>
-      <div class="bell" id="bell-wrap">
-        <button class="btn quiet" id="bell" type="button" aria-expanded="false" aria-controls="bell-pop">Notifications <span class="count" id="bell-count" hidden></span></button>
-        <div class="pop" id="bell-pop" hidden></div>
+      <div class="top-right">
+        <a class="btn" id="top-upload" href="#/upload" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add documents</a>
+        <div class="bell" id="bell-wrap">
+          <button class="icon-btn" id="bell" type="button" aria-expanded="false" aria-controls="bell-pop" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="count" id="bell-count" hidden></span></button>
+          <div class="pop" id="bell-pop" hidden></div>
+        </div>
+        <div class="user" id="user-wrap">
+          <button class="user-btn" id="user-btn" type="button" aria-expanded="false" aria-controls="user-pop"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="who" id="who"></span></button>
+          <div class="pop user-pop" id="user-pop" hidden>
+            <div class="foot" id="user-info"></div>
+            <ul><li><button type="button" id="signout">Sign out</button></li></ul>
+          </div>
+        </div>
       </div>
-      <div class="who" id="who"></div>
-      <button class="btn quiet" id="signout" type="button">Sign out</button>
     </header>
     <main id="main" tabindex="-1"></main>
   </div>
 </div>
+
+<dialog id="tour" class="tour" aria-labelledby="tour-title">
+  <div class="tour-top"><span class="tour-count" id="tour-count"></span><button class="link" id="tour-skip" type="button">Skip tutorial</button></div>
+  <div class="tour-stage" id="tour-stage" aria-live="polite"></div>
+  <div class="tour-nav">
+    <div class="tour-dots" id="tour-dots" aria-hidden="true"></div>
+    <button class="btn quiet" id="tour-back" type="button">Back</button>
+    <button class="btn" id="tour-next" type="button">Next</button>
+  </div>
+</dialog>
+
+<dialog id="cmd" class="cmd" aria-label="Command menu">
+  <div class="cmd-in"><svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <input id="cmd-q" type="text" placeholder="Go to a page, open a case id, or search" autocomplete="off" aria-controls="cmd-list" role="combobox" aria-expanded="true"></div>
+  <ul id="cmd-list" role="listbox"></ul>
+  <p class="cmd-foot"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p>
+</dialog>
 
 <button id="ai-fab" class="ai-fab" type="button" aria-label="Open the assistant (Ctrl+/)" title="Assistant (Ctrl+/)" aria-expanded="false" aria-controls="ai-pop" hidden>
   <svg class="bot" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="3.2" r="1.8" fill="currentColor"/><rect x="5" y="8" width="22" height="17" rx="8" fill="currentColor"/><rect x="8.5" y="12" width="15" height="8" rx="4" class="visor"/><circle cx="12.8" cy="16" r="1.7" class="eye"/><circle cx="19.2" cy="16" r="1.7" class="eye"/><path d="M11 28.5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
