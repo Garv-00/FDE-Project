@@ -9,13 +9,45 @@ Approved invoices join a payment queue; a person releases each payment. The syst
 Every decision shows its evidence with the file and page or row it came from. Code decides money (exact decimals);
 AI helps summarise and answer questions, with citations, and can never sign anything off.
 
-The same service layer is reachable three ways: the browser UI and HTTP API on `http://127.0.0.1:8000`, and an MCP
-server for AI agents on `http://127.0.0.1:8765/mcp` (or stdio).
+The same service layer is reachable three ways: the HTTP API on `http://127.0.0.1:8000` (which the browser UI in
+`frontend/` uses), and an MCP server for AI agents on `http://127.0.0.1:8765/mcp` (or stdio).
 
-## Run (one command)
+## Layout and deployment
+
+```
+backend/    Python API, workers, agents, MCP server (Docker). No UI.
+frontend/   Static browser UI (HTML/CSS/JS, no build step). Talks to the backend only through /v1.
+```
+
+| Part | Where | Free tier |
+|---|---|---|
+| UI | Vercel, https://clearledger-fde.vercel.app (`frontend/vercel.json` forwards `/v1/*` to the API) | Hobby |
+| API, workers, scheduler, MCP | Docker on EC2 (Mumbai, t3.small, Elastic IP), HTTPS by Caddy at `52-66-147-171.sslip.io` | AWS credit |
+| Postgres (records, RLS per company) | Supabase, Mumbai, session pooler | 500 MB |
+| Files (originals, OCR cache) | Cloudflare R2, bucket `clearledger-files` | 10 GB |
+| Vectors | Pinecone, index `clearledger-chunks`, one namespace per company | Starter |
+| Models, OCR, speech, embeddings | Gemini, Groq, Cerebras, OpenRouter, Voyage (`backend/config/ai.yaml`) | free tiers |
+
+The server keeps no data: it can be replaced at any time.
+
+Deploy the backend (from `backend/`, production settings in the git-ignored `.env.prod`):
 
 ```bash
-./scripts/start.sh
+rsync -az --delete --exclude .venv --exclude tests --exclude '.env*' --include 'data/' --include 'data/reference/***' \
+  --include 'data/policy/***' --include 'data/generated/' --include 'data/generated/*/' --include 'data/generated/*.json' \
+  --include 'data/generated/*/*.json' --include 'data/generated/*/*.yaml' --exclude 'data/**' ./ ubuntu@52.66.147.171:~/backend/
+ssh ubuntu@52.66.147.171 'umask 077; cat > ~/backend/.env' < .env.prod
+ssh ubuntu@52.66.147.171 'cd ~/backend && docker compose -f compose.yaml -f compose.prod.yaml up -d --build'
+```
+
+The server's `init` service applies schema migrations on every start. Demo documents are loaded once from a workstation
+(`set -a; . ./.env.prod; set +a; uv run python -m load_samples`). Deploy the UI with `vercel deploy --prod` in `frontend/`.
+
+## Run locally (one command)
+
+
+```bash
+cd backend && ./scripts/start.sh
 ```
 
 It creates `.env` with random secrets if missing, then builds and starts Postgres, a one-shot `init` (migrations,
@@ -23,13 +55,10 @@ reference data, demo documents in every format, demo users), the API, the workfl
 CRM stand-in and an example customer tool. Everything binds to 127.0.0.1. The first start runs OCR and
 speech-to-text over the demo set and takes several minutes.
 
-Open **http://127.0.0.1:8000/**, choose company `wwi` or `nwt`, and sign in as `clerk`, `auditor`, `payments`,
+The local API is on **http://127.0.0.1:8000** (API only, docs at `/docs`). The UI is the
+separate `frontend/` (deployed at https://clearledger-fde.vercel.app, which talks to the hosted API). Choose company `wwi` or `nwt`, and sign in as `clerk`, `auditor`, `payments`,
 `manager`, `admin`, `warehouse`, `procurement`, `safety` or `finops`. The demo password is printed by the script
 (it is `DEMO_PASSWORD` in `.env`).
-
-Guides: [user](docs/USER_GUIDE.md) · [admin](docs/ADMIN_GUIDE.md) · [integration](docs/INTEGRATION_GUIDE.md) ·
-[architecture and data flow](docs/ARCHITECTURE.md) · [demo script](docs/DEMO_SCRIPT.md) ·
-[honest report](docs/REPORT.md) · [the code in plain language](docs/CODEBASE_EXPLAINED.md).
 
 The sections below describe the original invoice-assurance core, which the platform builds on.
 
@@ -53,7 +82,7 @@ Needs Python 3.12 and [uv](https://docs.astral.sh/uv/); Postgres still comes fro
 
 ```bash
 uv sync
-docker compose up -d --wait postgres
+COMPOSE_PROFILES=localdb docker compose up -d --wait postgres
 uv run python -m datagen.generate_scenarios     # sample PDFs into data/generated (deterministic)
 uv run python -m load_reference         # schema, OFAC list, vendor master + contract register per tenant
 uv run python -m load_samples           # ingest every sample PDF through the real ingestion service
@@ -79,7 +108,7 @@ uv run pytest -q
 ## Architecture
 
 ```
-   browser UI (api/static/index.html, served at /)
+   browser UI (frontend/, on Vercel)
                        |
             HTTP API (api/app.py)          MCP server (mcp_server/server.py)
                        \                     /        thin typed wrappers, no logic
@@ -201,14 +230,11 @@ A new format is one module, its tests and one registration. Core code does not c
 
 Classification, extraction, chunking, search, dedupe, storage, the API and the MCP tools then work unchanged. `tests/test_extensibility.py` proves this. It defines a throwaway "dummy ledger" format inside the test, registers it through settings, and runs it through ingest, dedupe, search with page citations and document metadata.
 
-Similarly, a semantic retriever implements the `Retriever` protocol in `retrieval/` and is selected with `RETRIEVER=`. The API and MCP contracts do not change; pgvector is already installed.
+Retrievers implement the `Retriever` protocol in `retrieval/` and are selected with `RETRIEVER=`: `keyword` (Postgres full-text) or `hybrid` (full-text plus embeddings, stored in pgvector or Pinecone). The API and MCP contracts do not change.
 
 ## Known limits
 
 - Invoice field extraction is tuned to the generator's three supplier layouts. An unknown layout is held, never paid, and `missing_fields` lists exactly what could not be read.
 - Contract terms come from the contract register. Contract PDFs are ingested, linked and searchable, but their terms are not parsed from the text.
-- OCR (RapidOCR, CPU) takes about 8 s per scanned document, including model start-up. Only image-only pages are OCR'd.
-- Search is keyword-based (Postgres full-text), with no synonyms or semantic matching.
+- Scanned pages and images are read by cloud vision models (`config/ai.yaml`); only image-only pages are sent.
 - Uploads are timestamped on arrival. Samples keep their generated arrival times.
-
-Agents and assistant: `docs/AGENTS.md`; keys to add: `docs/KEYS.md`. See `docs/ARCHITECTURE.md` for how the system is built and `docs/REPORT.md` for what was verified.

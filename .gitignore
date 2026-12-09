@@ -1,35 +1,37 @@
 .env
-.env.example
+.env.*
+!.env.example
 __pycache__/
 venv/
 .venv/
 
 # Large source downloads (reproducible via scripts/setup_wwi.sh)
-data/source/wwi/
+backend/data/source/wwi/
 
 # Generated dataset (reproducible from WWI + seed)
-data/generated/
-data/source/ofac/
-data/cache/
+backend/data/generated/
+backend/data/source/ofac/
+backend/data/cache/
 
 backups/
 # Ingested files (by tenant + sha256) and the MCP ingest folder
-data/store/
-data/inbox/
+backend/data/store/
+backend/data/inbox/
+# Supabase CLI state
+backend/supabase/.temp/
 
 # Local speech model (downloaded on first use / at image build)
-data/models/
+backend/data/models/
 
 # AI assistant tooling (knowledge graph, skills) - not part of the product
 .ua/
 .understand-anything/
 .agents/
 .claude/
-.claude/skills/
 skills-lock.json
 
 # Generated eval reports (re-create with: python -m datagen.eval_inputs)
-data/eval/inputs/report_*.json
+backend/data/eval/inputs/report_*.json
 
 # Python / test caches, editors, OS, logs
 *.py[cod]
