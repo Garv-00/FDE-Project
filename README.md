@@ -1,4 +1,10 @@
-# Invoice, Procurement and Audit Automation
+# QuietAudit
+
+**Invoice, procurement and audit automation.** The audit runs quietly; people make the call.
+
+Try it: **https://quietaudit.vercel.app**. Press *Take the guided tour* (or *Skip the tour and open the demo*) to use the
+full product with a sample company, no sign-up. Switch roles from the bar at the top to see what a clerk, auditor,
+payments officer or manager sees.
 
 Takes in supplier paperwork in any common form (PDF, scans and photos, spreadsheets, CSV, text, voice notes), opens a
 case for each item, works out what it is (payment request, return, purchase order, stuck stock, error report, hazard,
@@ -8,6 +14,9 @@ Approved invoices join a payment queue; a person releases each payment. The syst
 
 Every decision shows its evidence with the file and page or row it came from. Code decides money (exact decimals);
 AI helps summarise and answer questions, with citations, and can never sign anything off.
+
+The browser UI works on phones, tablets and wide screens, follows the system light or dark setting (with a switch in
+the top bar), and marks features that are not built yet as *Soon* in the sidebar.
 
 The same service layer is reachable three ways: the HTTP API on `http://127.0.0.1:8000` (which the browser UI in
 `frontend/` uses), and an MCP server for AI agents on `http://127.0.0.1:8765/mcp` (or stdio).
@@ -21,7 +30,7 @@ frontend/   Static browser UI (HTML/CSS/JS, no build step). Talks to the backend
 
 | Part | Where | Free tier |
 |---|---|---|
-| UI | Vercel, https://clearledger-fde.vercel.app (`frontend/vercel.json` forwards `/v1/*` to the API) | Hobby |
+| UI | Vercel, https://quietaudit.vercel.app (`frontend/vercel.json` forwards `/v1/*` to the API) | Hobby |
 | API, workers, scheduler, MCP | Docker on EC2 (Mumbai, t3.small, Elastic IP), HTTPS by Caddy at `52-66-147-171.sslip.io` | AWS credit |
 | Postgres (records, RLS per company) | Supabase, Mumbai, session pooler | 500 MB |
 | Files (originals, OCR cache) | Cloudflare R2, bucket `clearledger-files` | 10 GB |
@@ -56,7 +65,7 @@ CRM stand-in and an example customer tool. Everything binds to 127.0.0.1. The fi
 speech-to-text over the demo set and takes several minutes.
 
 The local API is on **http://127.0.0.1:8000** (API only, docs at `/docs`). The UI is the
-separate `frontend/` (deployed at https://clearledger-fde.vercel.app, which talks to the hosted API). Choose company `wwi` or `nwt`, and sign in as `clerk`, `auditor`, `payments`,
+separate `frontend/` (deployed at https://quietaudit.vercel.app, which talks to the hosted API). Choose company `wwi` or `nwt`, and sign in as `clerk`, `auditor`, `payments`,
 `manager`, `admin`, `warehouse`, `procurement`, `safety` or `finops`. The demo password is printed by the script
 (it is `DEMO_PASSWORD` in `.env`).
 
