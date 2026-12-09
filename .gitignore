@@ -1,53 +1,48 @@
+# Secrets
 .env
 .env.*
 !.env.example
+*.pem
+
+# Python, tests, tooling caches
 __pycache__/
-venv/
-.venv/
-
-# Large source downloads (reproducible via scripts/setup_wwi.sh)
-backend/data/source/wwi/
-
-# Generated dataset (reproducible from WWI + seed)
-backend/data/generated/
-backend/data/source/ofac/
-backend/data/cache/
-
-backups/
-# Ingested files (by tenant + sha256) and the MCP ingest folder
-backend/data/store/
-backend/data/inbox/
-# Supabase CLI state
-backend/supabase/.temp/
-
-# Local speech model (downloaded on first use / at image build)
-backend/data/models/
-
-# AI assistant tooling (knowledge graph, skills) - not part of the product
-.ua/
-.understand-anything/
-.agents/
-.claude/
-skills-lock.json
-
-# Generated eval reports (re-create with: python -m datagen.eval_inputs)
-backend/data/eval/inputs/report_*.json
-
-# Python / test caches, editors, OS, logs
 *.py[cod]
+.venv/
+venv/
 .pytest_cache/
 .hypothesis/
 .ruff_cache/
 .mypy_cache/
 .coverage
 htmlcov/
+
+# Frontend / Vercel
+node_modules/
+.vercel/
+
+# Backend data that is downloaded or generated (see backend/scripts)
+backend/data/source/wwi/
+backend/data/source/ofac/
+backend/data/generated/
+backend/data/cache/
+backend/data/store/
+backend/data/inbox/
+backend/data/models/
+backend/data/eval/inputs/report_*.json
+backend/supabase/.temp/
+backups/
+
+# Local notes and AI tooling, not part of the product
+docs/
+.github/
+.claude/
+.agents/
+.ua/
+.understand-anything/
+skills-lock.json
+
+# Editors, OS, logs
 .idea/
 .vscode/
 .DS_Store
 *.log
-
-# Internal planning notes (kept locally, not published)
-docs/
-
-
-.github
