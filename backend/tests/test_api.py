@@ -34,12 +34,11 @@ def test_health_needs_no_token_and_reports_readiness(api):
     assert "application/pdf" in r.json()["parsers"]
 
 
-def test_ui_page_is_served_without_tenant_data(api):
+def test_backend_serves_no_ui(api):
+    """The UI lives in frontend/ (Vercel); the backend is API only."""
     c, _, _ = api
     r = c.get("/")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-    assert "<title>Invoice assurance</title>" in r.text
-    assert "innerHTML" not in r.text  # document text is untrusted; the page only writes it as text
+    assert r.status_code == 404 and not r.headers["content-type"].startswith("text/html")
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
 
 
@@ -130,3 +129,12 @@ def test_document_ids_are_content_hashes(api):
     _, _, seeded = api
     s = seeded["wwi"][0]
     assert s["result"]["document_id"] == doc_id(s["file"])
+
+
+def test_data_sources_are_for_administrators_only(api):
+    c, hdr, _ = api
+    for method, path in (("get", "/v1/sources"), ("post", "/v1/sources/x/sync"), ("delete", "/v1/sources/x")):
+        r = getattr(c, method)(path, headers=hdr["agent"])
+        assert r.status_code == 403, (path, r.status_code)
+    r = c.put("/v1/sources/x", headers=hdr["agent"], json={"kind": "odoo", "name": "Acme", "secret": {"api_key": "k"}})
+    assert r.status_code == 403

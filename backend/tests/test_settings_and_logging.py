@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from logs import JsonFormatter
 from settings import Settings
 
-ENV = {"MSSQL_SA_PASSWORD": "sa-secret-1A!", "POSTGRES_PASSWORD": "pg-secret", "APP_DB_PASSWORD": "app-secret"}
+ENV = {"POSTGRES_PASSWORD": "pg-secret", "APP_DB_PASSWORD": "app-secret"}
 
 
 def test_settings_load_from_env(monkeypatch):
@@ -15,14 +15,14 @@ def test_settings_load_from_env(monkeypatch):
         monkeypatch.setenv(k, v)
     s = Settings(_env_file=None)
     assert s.postgres_port == 5433
-    assert s.postgres_dsn == "postgresql://assurance:pg-secret@127.0.0.1:5433/assurance"
+    assert s.postgres_dsn == "postgresql://assurance:pg-secret@127.0.0.1:5433/assurance?sslmode=prefer"
 
 
 def test_secrets_never_appear_in_repr(monkeypatch):
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
     text = repr(Settings(_env_file=None))
-    assert "sa-secret" not in text and "pg-secret" not in text
+    assert "pg-secret" not in text and "app-secret" not in text
 
 
 def test_missing_password_fails_closed(monkeypatch):

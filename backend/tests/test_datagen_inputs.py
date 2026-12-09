@@ -36,7 +36,7 @@ def runs(tmp_path_factory):
 
 
 def test_same_seed_same_labels_and_bytes(runs):
-    (la, ha), (lb, hb), (lc, hc) = runs["a"], runs["b"], runs["c"]
+    (la, ha), (lb, hb), (_, hc) = runs["a"], runs["b"], runs["c"]
     strip = lambda ls: [{k: v for k, v in l.items() if k != "file"} for l in ls]  # noqa: E731
     assert strip(la) == strip(lb) and ha == hb
     assert ha != hc
@@ -92,9 +92,8 @@ def test_invoice_labels_follow_the_policy(runs):
     assert all(l["received_at"] < first[l["tenant"]] for l in by["clean_invoice"])
 
 
-def test_split_is_stable_and_about_30_percent_dev(runs):
+def test_split_is_about_30_percent_dev(runs):
     labels, _ = runs["a"]
-    assert inputs.split_of(11, "wwi/wwi-in-001.pdf") == inputs.split_of(11, "wwi/wwi-in-001.pdf")
     dev = sum(l["split"] == "dev" for l in labels) / len(labels)
     assert 0.2 < dev < 0.4
 

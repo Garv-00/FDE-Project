@@ -255,10 +255,9 @@ def test_excel_export_is_formula_safe_and_import_previews_conflicts(api):
     assert admin.post("/v1/excel/suppliers/preview", files={"file": ("x.xlsx", b"not a workbook")}).status_code == 422
 
 
-def test_metrics_and_health(api):
-    assert api.get("/metrics").status_code == 200
-    assert "invoice_assurance_http_requests_total" in api.get("/metrics").text
-    assert api.get("/health").status_code == 200
+def test_metrics_count_requests(api):
+    r = api.get("/metrics")
+    assert r.status_code == 200 and "invoice_assurance_http_requests_total" in r.text
 
 
 def test_case_detail_explains_blocked_actions_and_shows_segments(api):
@@ -273,8 +272,8 @@ def test_case_detail_explains_blocked_actions_and_shows_segments(api):
     bank = _j.dumps([(c["extraction"] or {}).get("fields", {}).get("bank"), (c["effective_fields"] or {}).get("bank")])
     assert not _re.search(r"\d{6,}", bank), "bank numbers are masked in case detail"
     appr = next((a for a in c["actions"] if a["action"] == "audit_approve"), None)
-    if appr:
-        assert not appr["permitted"] and appr["blocked_reason"]  # a clerk never approves
+    if c["case"]["state"] == "awaiting_audit":  # a clerk never approves
+        assert appr is not None and not appr["permitted"] and appr["blocked_reason"]
 
 
 def test_ageing_report_and_executable_upload(api):

@@ -1,6 +1,6 @@
 """Image, audio, CSV, XLSX and plain-text parser plugins: happy paths (text and locations), sniffing by content,
 refusals (corrupt, encrypted, empty, oversized, zip/decompression bombs) and invoice extraction from spreadsheets.
-OCR and transcription tests are few on purpose: each starts a worker process and loads a model."""
+OCR and transcription tests call the cloud services (config/ai.yaml) and skip without their keys."""
 
 import importlib
 import io
@@ -21,8 +21,9 @@ from ingest import registry
 from ingest.errors import IngestError
 from ingest.registry import load_plugins, parser_for
 from ingest.schema import full_text
+from settings import Settings
 
-PLUGIN_ORDER = ["parsers.pdf", "parsers.image", "parsers.audio", "parsers.tabular", "parsers.text"]
+PLUGIN_ORDER = Settings.model_fields["parser_plugins"].default  # the order production registers them in
 LIMITS = SimpleNamespace(max_pages=50, ocr_timeout_s=120, max_upload_mb=20)
 FONT = Path("/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf")
 
@@ -56,10 +57,7 @@ def refused(data: bytes, code: str, limits=LIMITS) -> str:
     return str(e.value)
 
 
-def test_plugin_order_constant_matches_this_test():
-    from parsers.text import PLUGIN_ORDER as documented
-
-    assert documented == PLUGIN_ORDER
+def test_text_is_tried_last_and_csv_before_it():
     names = [p.name for p in registry.parsers()]
     assert names.index("csv") < names.index("text") and names[-1] == "text"
 
@@ -253,7 +251,13 @@ def _render(lines: list[str], size=(1400, 700)):
     return img
 
 
+def _no_key(name):
+    import ai
+    return not ai.key(name)
+
+
 @pytest.mark.skipif(not FONT.exists(), reason="Liberation Sans font not installed")
+@pytest.mark.skipif(_no_key("GEMINI_API_KEY") and _no_key("GROQ_API_KEY"), reason="cloud OCR keys not set")
 def test_image_png_and_multipage_tiff_ocr():
     page1 = _render(["INVOICE", "Invoice Number: INV-5512", "Total: 1,250.00"])
     buf = io.BytesIO()
@@ -325,14 +329,8 @@ def test_image_and_pdf_metadata():
 def _model_available() -> str | None:
     if not shutil.which("espeak-ng"):
         return "espeak-ng not installed (needed to synthesise test speech)"
-    from parsers.audio import MODEL, MODEL_DIR
-
-    try:
-        from faster_whisper.utils import download_model
-
-        download_model(MODEL, cache_dir=MODEL_DIR)  # no-op once downloaded
-    except Exception as e:  # noqa: BLE001
-        return f"whisper model {MODEL} not available and not downloadable: {e}"
+    if _no_key("GROQ_API_KEY"):
+        return "GROQ_API_KEY not set (cloud transcription)"
     return None
 
 
@@ -369,7 +367,7 @@ def test_audio_transcribes_with_time_locations(speech):
 
 
 def test_audio_refusals(speech, monkeypatch):
-    refused(b"RIFF\x24\0\0\0WAVEfmt " + b"\x07" * 300, "CORRUPT")
+    refused(b"RIFF\x24\0\0\0WAVEfmt " + b"\x07" * 300, "CORRUPT")  # the cloud service cannot decode it
     refused(_wav(b"\0\0" * 16_000), "NO_TEXT")  # one second of silence: no invented words
     import parsers.audio as audio
 

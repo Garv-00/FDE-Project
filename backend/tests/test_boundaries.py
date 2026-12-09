@@ -3,7 +3,7 @@ for any reference to it (the dataset generator and validator are dev tools and m
 
 from pathlib import Path
 
-PRODUCT = ["agents", "workflow", "integrations", "worker.py", "jobs.py", "api", "core", "extraction", "ingest", "mcp_server", "parsers", "reference", "retrieval", "services",
+PRODUCT = ["agents", "workflow", "integrations", "worker.py", "jobs.py", "ai.py", "storage.py", "api", "core", "extraction", "ingest", "mcp_server", "parsers", "reference", "retrieval", "services",
            "load_reference.py", "load_samples.py", "settings.py", "logs.py"]
 
 

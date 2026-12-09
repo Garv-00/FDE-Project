@@ -25,17 +25,14 @@ def test_same_seed_gives_identical_bytes(two_runs):
     assert a["files"] == b["files"]
 
 
-def test_small_scale_run_is_valid(two_runs):
+def test_small_scale_run_is_valid(two_runs, monkeypatch):
     from datagen.validate_dataset import validate
 
     from datagen import validate_dataset
 
     root, _ = two_runs[0]
-    validate_dataset.MIN_PER_EXCEPTION = 2  # scale 0.25 has 3 per type
-    try:
-        assert validate(root / "gen", root / "eval")["status"] == "valid"
-    finally:
-        validate_dataset.MIN_PER_EXCEPTION = 10
+    monkeypatch.setattr(validate_dataset, "MIN_PER_EXCEPTION", 2)  # scale 0.25 has 3 per type
+    assert validate(root / "gen", root / "eval")["status"] == "valid"
 
 
 def test_reference_files_match_their_manifest():
